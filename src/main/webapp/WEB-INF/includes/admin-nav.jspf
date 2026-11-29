@@ -11,7 +11,7 @@
     boolean __users = __sideUri.endsWith("/admin/users");
     boolean __orders = __sideUri.endsWith("/admin/orders");
     boolean __stats = __sideUri.endsWith("/admin/stats");
-    boolean __checkinRecords = __sideUri.endsWith("/admin/checkin") && !"stats".equals(__sideAction);
+    boolean __checkinRecords = __sideUri.endsWith("/admin/checkin") && "records".equals(__sideAction);
     boolean __checkinStats = __sideUri.endsWith("/admin/checkin") && "stats".equals(__sideAction);
 %>
 <aside class="app-sidebar" aria-label="管理后台主导航">

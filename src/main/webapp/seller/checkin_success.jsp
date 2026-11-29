@@ -5,6 +5,9 @@
     @SuppressWarnings("unchecked")
     List<Map<String,Object>> details = (List<Map<String,Object>>) request.getAttribute("details");
     if (details == null) details = new java.util.ArrayList<Map<String,Object>>();
+    boolean isAdmin = "admin".equals(session.getAttribute("role"));
+    String shell = isAdmin ? "admin" : "desk";
+    String checkinPath = isAdmin ? "/admin/checkin" : "/seller/checkin";
 %>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -14,11 +17,11 @@
     <title>检票成功 - 轮渡码头</title>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
 </head>
-<body class="desk">
-<%@ include file="/WEB-INF/includes/seller-topbar.jspf" %>
-<div class="desk-layout">
-    <%@ include file="/WEB-INF/includes/seller-nav.jspf" %>
-    <main class="desk-main">
+<body class="<%= shell %>">
+<%@ include file="/WEB-INF/includes/staff-topbar.jspf" %>
+<div class="<%= shell %>-layout">
+    <%@ include file="/WEB-INF/includes/staff-nav.jspf" %>
+    <main class="<%= shell %>-main">
         <div class="ticket">
             <div class="top"><span class="ico ico-check-circle"></span><h2>检票成功 · 准予登船</h2></div>
             <div class="body">
@@ -41,7 +44,7 @@
                     <% } %>
                 </div>
                 <div class="act">
-                    <a href="${pageContext.request.contextPath}/seller/checkin"><span class="ico ico-check ico-sm"></span>继续检票下一位</a>
+                    <a href="<%= request.getContextPath() %><%= checkinPath %>"><span class="ico ico-check ico-sm"></span>继续检票下一位</a>
                 </div>
             </div>
         </div>

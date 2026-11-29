@@ -4,6 +4,9 @@
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     String msg = request.getParameter("msg");
     String orderNo = request.getParameter("orderNo");
+    boolean isAdmin = "admin".equals(session.getAttribute("role"));
+    String shell = isAdmin ? "admin" : "desk";
+    String checkinPath = isAdmin ? "/admin/checkin" : "/seller/checkin";
 %>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -13,11 +16,11 @@
     <title>检票台 - 轮渡码头</title>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
 </head>
-<body class="desk">
-<%@ include file="/WEB-INF/includes/seller-topbar.jspf" %>
-<div class="desk-layout">
-    <%@ include file="/WEB-INF/includes/seller-nav.jspf" %>
-    <main class="desk-main">
+<body class="<%= shell %>">
+<%@ include file="/WEB-INF/includes/staff-topbar.jspf" %>
+<div class="<%= shell %>-layout">
+    <%@ include file="/WEB-INF/includes/staff-nav.jspf" %>
+    <main class="<%= shell %>-main">
         <div class="page-kicker"><span class="ico ico-check ico-sm"></span>检票登船</div>
         <h2>检票登船</h2>
         <div class="scan-box">
@@ -26,7 +29,7 @@
             <% if (msg != null && !msg.isEmpty()) { %>
                 <div class="msg <%= msg.startsWith("检票失败") ? "err" : "ok" %>"><span class="ico ico-info ico-sm"></span><span><%= HtmlUtil.escape(msg) %></span></div>
             <% } %>
-            <form method="post" action="${pageContext.request.contextPath}/seller/checkin" id="checkinForm">
+            <form method="post" action="<%= request.getContextPath() %><%= checkinPath %>" id="checkinForm">
                 <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                 <input type="text" name="qr" id="qrInput" placeholder="扫描二维码，或粘贴票码"
                        autocomplete="off" maxlength="200" autofocus>

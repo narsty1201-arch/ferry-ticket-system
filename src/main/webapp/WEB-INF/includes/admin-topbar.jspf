@@ -18,7 +18,13 @@
     } else if (__topUri.endsWith("/admin/stats")) {
         __topTitle = "统计报表";
     } else if (__topUri.endsWith("/admin/checkin")) {
-        __topTitle = "stats".equals(__topAction) ? "检票统计" : "检票记录";
+        if ("stats".equals(__topAction)) {
+            __topTitle = "检票统计";
+        } else if ("records".equals(__topAction)) {
+            __topTitle = "检票记录";
+        } else {
+            __topTitle = "检票";
+        }
     }
 %>
 <header class="app-topbar">

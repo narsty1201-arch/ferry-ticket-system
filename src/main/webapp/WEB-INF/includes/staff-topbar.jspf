@@ -1,24 +1,9 @@
 <%@ page pageEncoding="UTF-8" %>
 <%
-    String __staffCtx = request.getContextPath();
-    String __staffForward = (String) request.getAttribute("javax.servlet.forward.request_uri");
-    String __staffUri = __staffForward != null ? __staffForward : request.getRequestURI();
-    String __staffAction = request.getParameter("action");
     boolean __staffAdmin = "admin".equals(session.getAttribute("role"));
-    String __staffTitle = "stats".equals(__staffAction) ? "检票统计" : "检票记录";
 %>
-<header class="app-topbar">
-    <a class="app-brand" href="<%= __staffCtx %><%= __staffAdmin ? "/admin/home" : "/seller/home" %>">
-        <span class="brand-mark"><span class="ico ico-ferry" aria-hidden="true"></span></span>
-        <span class="brand-name"><%= __staffAdmin ? "码头管理系统" : "码头售票系统" %></span>
-        <span class="brand-sep">·</span>
-        <span class="brand-page"><%= __staffTitle %></span>
-    </a>
-    <div class="app-user">
-        <span class="user-chip"><span class="ico ico-user" aria-hidden="true"></span><%= __staffAdmin ? "管理员" : "售票员" %>：<%= com.ferry.util.HtmlUtil.escape(session.getAttribute("userName")) %></span>
-        <form class="logout-form" method="post" action="<%= __staffCtx %>/logout">
-            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
-            <button type="submit" class="app-logout"><span class="ico ico-logout" aria-hidden="true"></span>退出</button>
-        </form>
-    </div>
-</header>
+<% if (__staffAdmin) { %>
+<%@ include file="/WEB-INF/includes/admin-topbar.jspf" %>
+<% } else { %>
+<%@ include file="/WEB-INF/includes/seller-topbar.jspf" %>
+<% } %>

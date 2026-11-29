@@ -23,13 +23,14 @@
 </head>
 <%
     boolean isAdmin = "admin".equals(session.getAttribute("role"));
+    String shell = isAdmin ? "admin" : "desk";
     String ctx = request.getContextPath();
 %>
-<body class="desk">
+<body class="<%= shell %>">
 <%@ include file="/WEB-INF/includes/staff-topbar.jspf" %>
-<div class="desk-layout">
+<div class="<%= shell %>-layout">
     <%@ include file="/WEB-INF/includes/staff-nav.jspf" %>
-    <main class="desk-main">
+    <main class="<%= shell %>-main">
         <div class="page-kicker"><span class="ico ico-clipboard ico-sm"></span>检票管理</div>
         <h2>检票记录 <span class="muted" style="font-size:14px">共 <%= pageData.getTotal() %> 条</span></h2>
         <% if (dateError != null) { %><p class="msg err"><%= HtmlUtil.escape(dateError) %></p><% } %>
