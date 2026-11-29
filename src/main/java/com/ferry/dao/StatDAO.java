@@ -354,6 +354,9 @@ public class StatDAO {
         sql.append("SELECT s.id AS schedule_id, r.route_name, s.status, ")
            .append("CONVERT(varchar(16), s.depart_time, 120) AS depart_time, ")
            .append("s.total_seats, s.sold_seats, ISNULL(c.checked,0) AS checked, ")
+           .append("ISNULL(f.refunded_orders,0) AS refunded_orders, ")
+           .append("ISNULL(f.refund_amount,0) AS refund_amount, ")
+           .append("ISNULL(f.net_income,0) AS net_income, ")
            .append("CASE WHEN s.total_seats>0 ")
            .append("THEN CAST(s.sold_seats*100.0/s.total_seats AS DECIMAL(5,1)) ")
            .append("ELSE 0 END AS rate, ")
@@ -371,6 +374,16 @@ public class StatDAO {
            .append("  FROM check_in ci JOIN ticket t ON t.id=ci.ticket_id ")
            .append("  WHERE ci.status=N'成功' GROUP BY t.schedule_id")
            .append(") c ON c.schedule_id=s.id ")
+           .append("LEFT JOIN (")
+           .append("  SELECT o.schedule_id, ")
+           .append("         COUNT(CASE WHEN o.status=N'已退票' THEN 1 END) AS refunded_orders, ")
+           .append("         ISNULL(SUM(CASE WHEN o.status=N'已退票' ")
+           .append("           THEN ISNULL(o.refund_amount,0) ELSE 0 END),0) AS refund_amount, ")
+           .append("         ISNULL(SUM(CASE WHEN o.status IN (N'已支付',N'已检票',N'已完成') ")
+           .append("           THEN o.total_amount WHEN o.status=N'已退票' ")
+           .append("           THEN o.total_amount-ISNULL(o.refund_amount,0) ELSE 0 END),0) AS net_income ")
+           .append("  FROM [order] o GROUP BY o.schedule_id")
+           .append(") f ON f.schedule_id=s.id ")
            .append("WHERE s.is_deleted=0");
         appendScheduleFilter(sql, params, "s", f);
         return sql;

@@ -135,6 +135,7 @@ public class CheckInDAOTest {
     public void statsFilterByRouteKeywordAndDepartureDateWithPaging() {
         assertEquals(1, dao.countCheckInStats(tag, null, null));
         assertEquals(1, dao.countCheckInStats("检票船舶-" + tag, null, null));
+        assertEquals(1, dao.countCheckInStats(String.valueOf(scheduleId), null, null));
         assertEquals(0, dao.countCheckInStats("不存在的航线", null, null));
         assertEquals(1, dao.countCheckInStats(tag, hoursFromNow(-1), hoursFromNow(48)));
         assertEquals(0, dao.countCheckInStats(tag, hoursFromNow(48), hoursFromNow(72)));
@@ -145,6 +146,19 @@ public class CheckInDAOTest {
         assertEquals("1", String.valueOf(rows.get(0).get("checked")));
         assertEquals("100.0", String.valueOf(rows.get(0).get("rate")));
         assertEquals("检票船舶-" + tag, String.valueOf(rows.get(0).get("ship_name")));
+    }
+
+    @Test
+    public void sellerStatsOnlyCountOwnOrders() {
+        assertEquals(1, dao.countCheckInStats(tag, null, null, sellerId));
+        assertEquals(0, dao.countCheckInStats(tag, null, null, otherSellerId));
+
+        List<Map<String, Object>> own = dao.listCheckInStats(
+                tag, null, null, 1, 10, sellerId);
+        assertEquals(1, own.size());
+        assertEquals("1", String.valueOf(own.get(0).get("sold")));
+        assertEquals("1", String.valueOf(own.get(0).get("checked")));
+        assertTrue(dao.listCheckInStats(tag, null, null, 1, 10, otherSellerId).isEmpty());
     }
 
     private void insertCheckIn(Connection conn, int operatorId, String status,

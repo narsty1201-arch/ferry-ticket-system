@@ -324,10 +324,20 @@ public class CheckInDAO {
 
     /** 检票统计总数：按发船日期、航线/船舶关键字筛选。 */
     public int countCheckInStats(String keyword, Timestamp start, Timestamp end) {
-        StringBuilder sql = new StringBuilder(
-                "SELECT COUNT(*) FROM schedule s JOIN route r ON r.id=s.route_id "
-              + "LEFT JOIN ship sh ON sh.id=s.ship_id WHERE s.is_deleted=0");
+        return countCheckInStats(keyword, start, end, null);
+    }
+
+    /** 检票统计总数；sellerId 非空时仅统计该售票员经办订单涉及的班次。 */
+    public int countCheckInStats(String keyword, Timestamp start, Timestamp end,
+            Integer sellerId) {
         List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder();
+        appendTicketStatsCte(sql, params, sellerId);
+        sql.append("SELECT COUNT(*) FROM schedule s JOIN route r ON r.id=s.route_id ")
+           .append("LEFT JOIN ship sh ON sh.id=s.ship_id ")
+           .append("LEFT JOIN ticket_stats ts ON ts.schedule_id=s.id ")
+           .append("WHERE s.is_deleted=0");
+        if (sellerId != null) sql.append(" AND ts.sold>0");
         appendStatsFilter(sql, params, keyword, start, end);
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
@@ -344,24 +354,29 @@ public class CheckInDAO {
     /** 检票统计分页：各班次售出、已检票与检票率。 */
     public List<Map<String, Object>> listCheckInStats(String keyword, Timestamp start,
             Timestamp end, int page, int pageSize) {
+        return listCheckInStats(keyword, start, end, page, pageSize, null);
+    }
+
+    /** 检票统计分页；sellerId 非空时按本人经办订单口径统计。 */
+    public List<Map<String, Object>> listCheckInStats(String keyword, Timestamp start,
+            Timestamp end, int page, int pageSize, Integer sellerId) {
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
-        StringBuilder sql = new StringBuilder(
-                "SELECT s.id AS schedule_id, r.route_name, sh.ship_name, "
-              + "CONVERT(varchar(16), s.depart_time, 120) AS depart_time, "
-              + "s.sold_seats AS sold, "
-              + "COUNT(DISTINCT CASE WHEN ci.status=N'成功' THEN ci.ticket_id END) AS checked, "
-              + "CASE WHEN s.sold_seats>0 THEN "
-              + "CAST(COUNT(DISTINCT CASE WHEN ci.status=N'成功' THEN ci.ticket_id END)"
-              + "*100.0/s.sold_seats AS DECIMAL(5,1)) ELSE 0 END AS rate "
-              + "FROM schedule s JOIN route r ON r.id=s.route_id "
-              + "LEFT JOIN ship sh ON sh.id=s.ship_id "
-              + "LEFT JOIN ticket t ON t.schedule_id=s.id "
-              + "LEFT JOIN check_in ci ON ci.ticket_id=t.id AND ci.status=N'成功' "
-              + "WHERE s.is_deleted=0");
         List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder();
+        appendTicketStatsCte(sql, params, sellerId);
+        sql.append("SELECT s.id AS schedule_id, r.route_name, sh.ship_name, ")
+           .append("CONVERT(varchar(16), s.depart_time, 120) AS depart_time, ")
+           .append("ISNULL(ts.sold,0) AS sold, ISNULL(ts.checked,0) AS checked, ")
+           .append("CASE WHEN ISNULL(ts.sold,0)>0 THEN ")
+           .append("CAST(ISNULL(ts.checked,0)*100.0/ts.sold AS DECIMAL(5,1)) ")
+           .append("ELSE 0 END AS rate ")
+           .append("FROM schedule s JOIN route r ON r.id=s.route_id ")
+           .append("LEFT JOIN ship sh ON sh.id=s.ship_id ")
+           .append("LEFT JOIN ticket_stats ts ON ts.schedule_id=s.id ")
+           .append("WHERE s.is_deleted=0");
+        if (sellerId != null) sql.append(" AND ts.sold>0");
         appendStatsFilter(sql, params, keyword, start, end);
-        sql.append(" GROUP BY s.id, r.route_name, sh.ship_name, s.depart_time, s.sold_seats")
-           .append(" ORDER BY s.depart_time DESC, s.id DESC")
+        sql.append(" ORDER BY s.depart_time DESC, s.id DESC")
            .append(" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
         params.add((page - 1) * pageSize);
         params.add(pageSize);
@@ -384,6 +399,26 @@ public class CheckInDAO {
             e.printStackTrace();
         }
         return list;
+    }
+
+    /**
+     * 统计口径：管理员统计全站有效票；售票员只统计本人经办订单中的有效票。
+     * checked 表示这些票已完成成功检票，不要求检票操作人也是订单售票员。
+     */
+    private void appendTicketStatsCte(StringBuilder sql, List<Object> params,
+            Integer sellerId) {
+        sql.append("WITH ticket_stats AS (")
+           .append("SELECT s.id AS schedule_id, COUNT(DISTINCT t.id) AS sold, ")
+           .append("COUNT(DISTINCT CASE WHEN ci.status=N'成功' THEN ci.ticket_id END) AS checked ")
+           .append("FROM schedule s JOIN [order] o ON o.schedule_id=s.id ")
+           .append("JOIN ticket t ON t.order_id=o.id AND t.schedule_id=s.id ")
+           .append("LEFT JOIN check_in ci ON ci.ticket_id=t.id ")
+           .append("WHERE t.status IN (N'已支付',N'已检票')");
+        if (sellerId != null) {
+            sql.append(" AND o.seller_id=?");
+            params.add(sellerId);
+        }
+        sql.append(" GROUP BY s.id) ");
     }
 
     private void appendCheckInFilter(StringBuilder sql, List<Object> params, Integer sellerId,
@@ -418,9 +453,9 @@ public class CheckInDAO {
         String kw = keyword == null ? "" : keyword.trim();
         if (!kw.isEmpty()) {
             sql.append(" AND (r.route_name LIKE ? OR r.start_port LIKE ? OR r.end_port LIKE ?")
-               .append(" OR sh.ship_name LIKE ?)");
+               .append(" OR sh.ship_name LIKE ? OR CAST(s.id AS varchar(20)) LIKE ?)");
             String like = "%" + kw + "%";
-            for (int i = 0; i < 4; i++) params.add(like);
+            for (int i = 0; i < 5; i++) params.add(like);
         }
         if (start != null) {
             sql.append(" AND s.depart_time>=?");

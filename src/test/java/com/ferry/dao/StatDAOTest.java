@@ -113,6 +113,14 @@ public class StatDAOTest {
         assertEquals("1", seller.get("ticket_count"));
         assertEquals(0, new BigDecimal("130.00").compareTo(money(seller.get("total_amount"))));
         assertEquals(0, new BigDecimal("65.00").compareTo(money(seller.get("avg_amount"))));
+
+        Map<String, Object> schedule = scheduleRow();
+        assertNotNull(schedule);
+        assertEquals("按班次统计应包含退票单数", "1", schedule.get("refunded_orders"));
+        assertEquals("按班次统计应包含实际退款", 0,
+                new BigDecimal("130.00").compareTo(money(schedule.get("refund_amount"))));
+        assertEquals("按班次统计应包含净营收", 0,
+                new BigDecimal("130.00").compareTo(money(schedule.get("net_income"))));
     }
 
     @Test

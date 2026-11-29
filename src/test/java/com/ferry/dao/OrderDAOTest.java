@@ -116,6 +116,20 @@ public class OrderDAOTest {
     }
 
     @Test
+    public void ticketDetailsForSellerPrintContainOrderAndRoute() {
+        java.util.List<com.ferry.entity.Ticket> tickets = dao.findTicketsByOrderId(orderId);
+        assertEquals(1, tickets.size());
+        com.ferry.entity.Ticket ticket = tickets.get(0);
+        assertNotNull(ticket.getOrderNo());
+        assertNotNull(ticket.getRouteName());
+        assertNotNull(ticket.getStartPort());
+        assertNotNull(ticket.getEndPort());
+        assertNotNull(ticket.getShipName());
+        assertNotNull(ticket.getDepartTime());
+        assertNotNull(ticket.getQrCode());
+    }
+
+    @Test
     public void changeSeatOnSameScheduleKeepsScheduleAndSoldCount() throws Exception {
         String result = dao.change(orderId, oldScheduleId, sameSeatId, operatorId, "同班次换座");
 

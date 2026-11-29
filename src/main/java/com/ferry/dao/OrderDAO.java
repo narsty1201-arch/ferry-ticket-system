@@ -1523,7 +1523,13 @@ public class OrderDAO {
     /** 查询订单内全部船票，供“我的船票/检票”等需要逐票展示的页面使用。 */
     public List<Ticket> findTicketsByOrderId(int orderId) {
         List<Ticket> tickets = new ArrayList<Ticket>();
-        String sql = "SELECT t.*, se.seat_no FROM ticket t "
+        String sql = "SELECT t.*, se.seat_no, o.order_no, r.route_name, r.start_port, "
+                   + "r.end_port, sh.ship_name, s.depart_time, s.status AS schedule_status "
+                   + "FROM ticket t "
+                   + "JOIN [order] o ON o.id=t.order_id "
+                   + "JOIN schedule s ON s.id=t.schedule_id "
+                   + "JOIN route r ON r.id=s.route_id "
+                   + "JOIN ship sh ON sh.id=s.ship_id "
                    + "LEFT JOIN seat se ON se.id=t.seat_id "
                    + "WHERE t.order_id=? ORDER BY t.id";
         try (Connection conn = DBUtil.getConnection();

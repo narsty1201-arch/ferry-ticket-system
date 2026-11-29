@@ -221,13 +221,14 @@
 
         <div class="sec">
             <h3>各班次上座率与预警 <span class="muted" style="font-size:13px">共 <%= pageData.getTotal() %> 个班次</span></h3>
-            <p class="muted">未来 24 小时内上座率低于 30% 标为“紧急”，48 小时内低于 60% 标为“关注”；已发船班次不触发预警。</p>
+            <p class="muted">上座率低于 50% 的班次标红；未来 24 小时内低于 30% 标为“紧急”，48 小时内低于 60% 标为“关注”；已发船班次不触发时效预警。</p>
             <table class="data-table">
                 <thead><tr><th>班次</th><th>航线</th><th>发船</th><th>状态</th><th>总座位</th>
-                    <th>已售</th><th>上座率</th><th>已检票</th><th>预警</th></tr></thead>
+                    <th>已售</th><th>上座率</th><th>已检票</th><th>净营收</th>
+                    <th>退票单数</th><th>退款金额</th><th>预警</th></tr></thead>
                 <tbody>
                 <% if (bySchedule.isEmpty()) { %>
-                <tr><td colspan="9" class="muted">所选条件下暂无班次数据</td></tr>
+                <tr><td colspan="12" class="muted">所选条件下暂无班次数据</td></tr>
                 <% } %>
                 <% for (Map<String,Object> r : bySchedule) {
                     double rate = 0;
@@ -240,9 +241,14 @@
                 <tr><td><%= h(r.get("schedule_id")) %></td><td><%= h(r.get("route_name")) %></td>
                     <td><%= h(r.get("depart_time")) %></td><td><%= h(r.get("status")) %></td>
                     <td><%= h(r.get("total_seats")) %></td><td><%= h(r.get("sold_seats")) %></td>
-                    <td><span class="rate-bar"><i style="width:<%= rate %>%"></i></span> <%= h(r.get("rate")) %>%</td>
+                    <td><span class="rate-bar<%= rate < 50 ? " rate-low" : "" %>"><i style="width:<%= rate %>%"></i></span>
+                        <span style="<%= rate < 50 ? "color:#dc2626;font-weight:700" : "" %>"><%= h(r.get("rate")) %>%</span></td>
                     <td><%= h(r.get("checked")) %></td>
-                    <td><span class="tag <%= levelClass %>"><%= h(level) %></span></td></tr>
+                    <td>￥<%= h(r.get("net_income")) %></td>
+                    <td><%= h(r.get("refunded_orders")) %></td>
+                    <td>￥<%= h(r.get("refund_amount")) %></td>
+                    <td><span class="tag <%= levelClass %>"><%= h(level) %></span>
+                        <% if (rate < 50 && !"已结束".equals(level)) { %><span class="tag tag-bad">低上座</span><% } %></td></tr>
                 <% } %>
                 </tbody>
             </table>

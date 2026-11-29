@@ -213,7 +213,7 @@ public class StatServlet extends HttpServlet {
 
         XlsxWriter.Sheet scheduleSheet = workbook.addSheet("班次上座率");
         scheduleSheet.header("班次ID", "航线", "发船时间", "班次状态", "总座位",
-                "已售", "上座率%", "已检票", "预警");
+                "已售", "上座率%", "已检票", "净营收", "退票单数", "退款金额", "预警");
         for (Map<String, Object> row : bySchedule) {
             scheduleSheet.row(ExcelExportUtil.number(row.get("schedule_id")),
                     text(row.get("route_name")), text(row.get("depart_time")),
@@ -221,6 +221,9 @@ public class StatServlet extends HttpServlet {
                     ExcelExportUtil.number(row.get("sold_seats")),
                     ExcelExportUtil.number(row.get("rate")),
                     ExcelExportUtil.number(row.get("checked")),
+                    ExcelExportUtil.number(row.get("net_income")),
+                    ExcelExportUtil.number(row.get("refunded_orders")),
+                    ExcelExportUtil.number(row.get("refund_amount")),
                     text(row.get("alert_level")));
         }
 

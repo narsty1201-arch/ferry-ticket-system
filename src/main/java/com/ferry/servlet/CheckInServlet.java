@@ -54,11 +54,15 @@ public class CheckInServlet extends HttpServlet {
             view = "/seller/checkin_records.jsp";
         } else if ("stats".equals(action)) {
             int pageSize = 10;
-            int total = dao.countCheckInStats(keyword, range.startInclusive(), range.endExclusive());
+            Integer sellerId = "admin".equals(user.getRole()) ? null : user.getId();
+            int total = dao.countCheckInStats(keyword, range.startInclusive(),
+                    range.endExclusive(), sellerId);
             int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
             req.setAttribute("pageData", new Page<Map<String, Object>>(
                     dao.listCheckInStats(keyword, range.startInclusive(), range.endExclusive(),
-                            page, pageSize), page, pageSize, total));
+                            page, pageSize, sellerId), page, pageSize, total));
+            req.setAttribute("scopeLabel", sellerId == null
+                    ? "全站所有班次" : "本人经办销售订单涉及的班次");
             req.setAttribute("pageUrl", "checkin?action=stats&keyword=" + enc(keyword)
                     + "&startDate=" + enc(startText) + "&endDate=" + enc(endText) + "&page=");
             view = "/seller/checkin_stats.jsp";

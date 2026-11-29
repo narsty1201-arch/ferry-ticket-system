@@ -136,6 +136,14 @@
                 </form>
             </div>
             <% } %>
+            <% if (("已支付".equals(st) || "已检票".equals(st) || "已完成".equals(st))
+                    && o.getTicketCount() > 0) { %>
+            <div class="ops">
+                <a class="btn-sm btn-secondary" href="<%= ctx %>/seller/tickets?orderId=<%= o.getId() %>">
+                    <span class="ico ico-ticket ico-sm"></span> 打印船票
+                </a>
+            </div>
+            <% } %>
 
             <%
                 boolean canChange = "已支付".equals(st) && o.getTicketCount() <= 1 && o.getDepartTime() != null

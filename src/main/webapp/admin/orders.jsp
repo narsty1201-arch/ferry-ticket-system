@@ -90,6 +90,11 @@
                         支付时间：<%= o.getPayTime() == null ? "-" : fmt.format(o.getPayTime()) %>　取消时间：<%= o.getCancelTime() == null ? "-" : fmt.format(o.getCancelTime()) %><br>
                         退款金额：<%= o.getRefundAmount() == null ? "-" : "￥" + HtmlUtil.escape(o.getRefundAmount()) %>　退款原因：<%= o.getRefundReason() == null ? "-" : HtmlUtil.escape(o.getRefundReason()) %>　退款时间：<%= o.getRefundTime() == null ? "-" : fmt.format(o.getRefundTime()) %><br>
                         预计到账：<%= o.getRefundEta() == null ? "-" : new java.text.SimpleDateFormat("yyyy-MM-dd").format(o.getRefundEta()) + " 前（3个工作日）" %><br>
+                        <% if ("已支付".equals(o.getStatus()) || "已检票".equals(o.getStatus())
+                                || "已完成".equals(o.getStatus())) { %>
+                        <a class="btn-sm btn-secondary"
+                           href="<%= request.getContextPath() %>/seller/tickets?orderId=<%= o.getId() %>">打印船票</a>
+                        <% } %>
                         <% java.util.List<String> logs = paymentLogs.get(o.getId());
                            if (logs != null && !logs.isEmpty()) { %>
                         资金流水：<% for (String log : logs) { %><br>　· <%= HtmlUtil.escape(log) %><% } %><% } %>
