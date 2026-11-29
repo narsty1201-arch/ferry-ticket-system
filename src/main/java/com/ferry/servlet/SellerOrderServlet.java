@@ -1,9 +1,8 @@
 package com.ferry.servlet;
 
 import com.ferry.dao.OrderDAO;
-import com.ferry.dao.ScheduleDAO;
+import com.ferry.entity.ChangeSeatOption;
 import com.ferry.entity.Order;
-import com.ferry.entity.Schedule;
 import com.ferry.entity.User;
 
 import javax.servlet.ServletException;
@@ -23,7 +22,6 @@ import java.util.Map;
 @WebServlet("/seller/orders")
 public class SellerOrderServlet extends HttpServlet {
     private final OrderDAO orderDAO = new OrderDAO();
-    private final ScheduleDAO scheduleDAO = new ScheduleDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
@@ -50,15 +48,11 @@ public class SellerOrderServlet extends HttpServlet {
 
         List<String> changeOptions = new ArrayList<String>();
         SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm");
-        for (Schedule s : scheduleDAO.findAll()) {
-            if (!"售票中".equals(s.getStatus())) continue;
-            if (s.getDepartTime() == null || !s.getDepartTime().after(new java.util.Date())) continue;
-            for (String seatNo : orderDAO.findAvailableSeats(s.getId())) {
-                String label = s.getRouteName() + " " + fmt.format(s.getDepartTime())
-                             + " " + seatNo + "座 ￥" + s.getPrice();
-                changeOptions.add(s.getId() + "|" + seatNo + "|"
-                        + s.getDepartTime().getTime() + "|" + label);
-            }
+        for (ChangeSeatOption option : orderDAO.findChangeSeatOptions()) {
+            String label = option.getRouteName() + " " + fmt.format(option.getDepartTime())
+                         + " " + option.getSeatNo() + "座 ￥" + option.getPrice();
+            changeOptions.add(option.getScheduleId() + "|" + option.getSeatNo() + "|"
+                    + option.getDepartTime().getTime() + "|" + label);
         }
         req.setAttribute("changeOptions", changeOptions);
 

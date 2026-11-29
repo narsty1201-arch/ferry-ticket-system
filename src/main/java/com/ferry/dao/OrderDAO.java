@@ -1,5 +1,6 @@
 package com.ferry.dao;
 
+import com.ferry.entity.ChangeSeatOption;
 import com.ferry.entity.Order;
 import com.ferry.entity.SeatCell;
 import com.ferry.entity.Ticket;
@@ -1386,20 +1387,39 @@ public class OrderDAO {
         return t;
     }
 
-    /** 查询某班次的可售座位（供选座页显示） */
-    public List<String> findAvailableSeats(int scheduleId) {
-        List<String> seats = new ArrayList<>();
-        String sql = "SELECT seat_no FROM seat WHERE schedule_id=? AND seat_status=N'可售' ORDER BY seat_no";
+    /**
+     * 一次查询全部可改签座位，避免订单页按班次逐次查询。
+     * 条件与可售票班次一致：未来、售票中、航线/船舶启用、未满座、座位可售。
+     */
+    public List<ChangeSeatOption> findChangeSeatOptions() {
+        List<ChangeSeatOption> options = new ArrayList<ChangeSeatOption>();
+        String sql = "SELECT s.id AS schedule_id, s.depart_time, r.route_name, s.price, se.seat_no "
+                   + "FROM schedule s "
+                   + "JOIN route r ON r.id=s.route_id "
+                   + "JOIN ship sh ON sh.id=s.ship_id "
+                   + "JOIN seat se ON se.schedule_id=s.id "
+                   + "WHERE s.is_deleted=0 AND s.status=N'售票中' "
+                   + "AND s.depart_time > GETDATE() AND s.sold_seats < s.total_seats "
+                   + "AND se.seat_status=N'可售' "
+                   + "AND r.is_deleted=0 AND sh.is_deleted=0 "
+                   + "AND r.status='active' AND sh.status='active' "
+                   + "ORDER BY s.depart_time, s.id, se.seat_no";
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, scheduleId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) seats.add(rs.getString("seat_no"));
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                ChangeSeatOption option = new ChangeSeatOption();
+                option.setScheduleId(rs.getInt("schedule_id"));
+                option.setDepartTime(rs.getTimestamp("depart_time"));
+                option.setRouteName(rs.getString("route_name"));
+                option.setPrice(rs.getBigDecimal("price"));
+                option.setSeatNo(rs.getString("seat_no"));
+                options.add(option);
             }
         } catch (SQLException e) {
             e.printStackTrace();
         }
-        return seats;
+        return options;
     }
 
     /** 查询某班次全部座位及状态，按排号、座号自然排序（供可视化选座图使用） */

@@ -1,5 +1,6 @@
 package com.ferry.dao;
 
+import com.ferry.entity.ChangeSeatOption;
 import com.ferry.entity.Order;
 import com.ferry.entity.Ticket;
 import com.ferry.util.DBUtil;
@@ -200,7 +201,31 @@ public class OrderMultiTicketTest {
             assertNotNull(bySequence);
             assertEquals(myTickets.get(i - 1).getId(), bySequence.getTicketId());
         }
-        assertNull(qrDAO.findByToken("FT1-NOTEXIST0000000"));
+        assertNull(qrDAO.findByToken("no-such-qr-token"));
+    }
+
+    @Test
+    public void changeSeatOptionsLoadOnlyAvailableSeatsForTheSchedule() throws Exception {
+        List<String> seats = seatsForSchedule(orderDAO.findChangeSeatOptions());
+        assertEquals(3, seats.size());
+        assertTrue(seats.contains("A1"));
+        assertTrue(seats.contains("A2"));
+        assertTrue(seats.contains("A3"));
+
+        try (Connection conn = DBUtil.getConnection()) {
+            execute(conn, "UPDATE seat SET seat_status=N'已售' WHERE id=?", seatIds.get(1));
+        }
+        seats = seatsForSchedule(orderDAO.findChangeSeatOptions());
+        assertEquals(2, seats.size());
+        assertTrue(!seats.contains("A2"));
+    }
+
+    private List<String> seatsForSchedule(List<ChangeSeatOption> options) {
+        List<String> seats = new ArrayList<String>();
+        for (ChangeSeatOption option : options) {
+            if (option.getScheduleId() == scheduleId) seats.add(option.getSeatNo());
+        }
+        return seats;
     }
 
     @Test
