@@ -194,15 +194,23 @@ public class ScheduleDAO {
         return value != null && !value.trim().isEmpty();
     }
 
-    /** 时间冲突校验：同一艘船在同一发船时间是否已有未删除班次 */
-    public boolean timeConflict(int shipId, Timestamp departTime, int excludeId) {
-        String sql = "SELECT COUNT(*) FROM schedule "
-                   + "WHERE ship_id=? AND depart_time=? AND is_deleted=0 AND id <> ?";
+    /**
+     * 时间冲突校验：同一艘船的运营区间不能重叠。
+     * 新班次到达时间按航线时长计算，已有班次使用其实际到达时间。
+     */
+    public boolean timeConflict(int shipId, int routeId, Timestamp departTime, int excludeId) {
+        if (departTime == null) return false;
+        String sql = "SELECT COUNT(*) FROM schedule s JOIN route r ON r.id=? "
+                   + "WHERE s.ship_id=? AND s.is_deleted=0 AND s.id<>? "
+                   + "AND s.depart_time < DATEADD(MINUTE, r.duration_min, ?) "
+                   + "AND s.arrive_time > ?";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, shipId);
-            ps.setTimestamp(2, departTime);
+            ps.setInt(1, routeId);
+            ps.setInt(2, shipId);
             ps.setInt(3, excludeId);
+            ps.setTimestamp(4, departTime);
+            ps.setTimestamp(5, departTime);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return rs.getInt(1) > 0;
             }
@@ -297,12 +305,12 @@ public class ScheduleDAO {
         if (s.getTotalSeats() > shipCapacity) {
             throw new SQLException("班次座位数不能超过船舶容量 " + shipCapacity);
         }
-        if (timeConflictInTransaction(conn, s.getShipId(), s.getDepartTime(), 0)) {
-            throw new SQLException("时间冲突：" + s.getDepartTime()
-                    + " 该船已有班次，整批未创建");
-        }
         Timestamp arrive = new Timestamp(
                 s.getDepartTime().getTime() + durationMin * 60L * 1000L);
+        if (timeConflictInTransaction(conn, s.getShipId(), s.getDepartTime(), arrive, 0)) {
+            throw new SQLException("时间冲突：" + s.getDepartTime()
+                    + " 该船在该时段已有班次，整批未创建");
+        }
 
         String sqlSched = "INSERT INTO schedule"
                 + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,status) "
@@ -412,6 +420,21 @@ public class ScheduleDAO {
                 }
             }
 
+            if (!("待发布".equals(currentStatus) || "售票中".equals(currentStatus))) {
+                throw new SQLException("班次已发船或已完成，不能修改");
+            }
+            int orderCount;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM [order] WHERE schedule_id=? AND status<>N'已取消'")) {
+                ps.setInt(1, s.getId());
+                try (ResultSet rs = ps.executeQuery()) {
+                    orderCount = rs.next() ? rs.getInt(1) : 0;
+                }
+            }
+            if (orderCount > 0) {
+                throw new SQLException("班次已产生订单，不能修改发船时间、船舶、票价或座位数；请先取消班次");
+            }
+
             int newTotal = s.getTotalSeats() > 0 ? s.getTotalSeats() : currentTotal;
             if (newTotal < soldSeats) {
                 throw new SQLException("座位数不能少于已售座位数 " + soldSeats);
@@ -442,17 +465,12 @@ public class ScheduleDAO {
             if (depart == null || s.getPrice() == null || s.getPrice().signum() <= 0) {
                 throw new SQLException("班次时间或票价不合法");
             }
-            String status = s.getStatus() == null ? currentStatus : s.getStatus();
-            if (!("待发布".equals(status) || "售票中".equals(status)
-                    || "已发船".equals(status) || "已完成".equals(status))) {
-                throw new SQLException("班次状态不合法");
-            }
-            if (timeConflictInTransaction(conn, s.getShipId(), depart, s.getId())) {
-                throw new SQLException("时间冲突：该船在这个发船时间已有班次");
-            }
-
             Timestamp arrive = new Timestamp(
                     depart.getTime() + durationMin * 60L * 1000L);
+            if (timeConflictInTransaction(conn, s.getShipId(), depart, arrive, s.getId())) {
+                throw new SQLException("时间冲突：该船在该时段已有班次");
+            }
+            String status = currentStatus;
             int updated;
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE schedule SET route_id=?, ship_id=?, depart_time=?, arrive_time=?, "
@@ -486,13 +504,15 @@ public class ScheduleDAO {
     }
 
     private boolean timeConflictInTransaction(Connection conn, int shipId,
-            Timestamp departTime, int excludeId) throws SQLException {
+            Timestamp departTime, Timestamp arriveTime, int excludeId) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT COUNT(*) FROM schedule WITH (UPDLOCK, HOLDLOCK) "
-              + "WHERE ship_id=? AND depart_time=? AND is_deleted=0 AND id<>?")) {
+              + "WHERE ship_id=? AND is_deleted=0 AND id<>? "
+              + "AND depart_time < ? AND arrive_time > ?")) {
             ps.setInt(1, shipId);
-            ps.setTimestamp(2, departTime);
-            ps.setInt(3, excludeId);
+            ps.setInt(2, excludeId);
+            ps.setTimestamp(3, arriveTime);
+            ps.setTimestamp(4, departTime);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() && rs.getInt(1) > 0;
             }

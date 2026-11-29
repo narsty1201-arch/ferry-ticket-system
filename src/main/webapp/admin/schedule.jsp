@@ -61,7 +61,7 @@
             </div>
         </form>
 
-        <form method="post" action="schedule">
+        <form method="post" action="schedule" id="scheduleForm">
             <%@ include file="/WEB-INF/includes/csrf.jspf" %>
             <input type="hidden" name="action" id="action" value="add">
             <input type="hidden" name="id" id="id" value="">
@@ -75,7 +75,9 @@
                 <div><label>发船时间</label><input name="departTime" id="departTime" placeholder="2026-11-25 08:00" required></div>
                 <div><label>票价</label><input name="price" id="price" type="number" step="0.01" min="0.01" value="80" required></div>
                 <div><label>座位数</label><input name="totalSeats" id="totalSeats" type="number" min="1" value="100" required></div>
-                <div><button type="submit" class="btn-sm btn-add" id="submitBtn">新增班次</button></div>
+                <div><button type="submit" class="btn-sm btn-add" id="submitBtn">新增班次</button>
+                    <button type="button" class="btn-sm btn-secondary" id="cancelScheduleEdit"
+                            style="display:none" onclick="window.location.href='schedule'">取消编辑</button></div>
             </div>
         </form>
 
@@ -114,6 +116,15 @@
                     <td><%= HtmlUtil.escape(s.getStatus()) %></td>
                     <td>
                         <div class="op-group">
+                        <% if ("待发布".equals(s.getStatus()) || "售票中".equals(s.getStatus())) { %>
+                            <button type="button" class="btn-sm btn-add edit-schedule"
+                                    data-id="<%= s.getId() %>"
+                                    data-route="<%= s.getRouteId() %>"
+                                    data-ship="<%= s.getShipId() %>"
+                                    data-depart="<%= fmt.format(s.getDepartTime()) %>"
+                                    data-price="<%= s.getPrice() %>"
+                                    data-seats="<%= s.getTotalSeats() %>">编辑</button>
+                        <% } %>
                         <% if (!"已发船".equals(s.getStatus()) && !"已完成".equals(s.getStatus())) { %>
                             <form class="inline-form" method="post" action="schedule"
                                   onsubmit="return confirm('强制发船后该班次立即停止售票，确定？')">
@@ -159,11 +170,27 @@
             <% } %>
         </table>
         <%@ include file="/WEB-INF/pagination.jspf" %>
-        <p class="muted">说明：创建班次时一个事务里自动初始化该船全部座位，到达时间按航线时长自动算。取消班次用事务完成退票+座位回滚+逻辑删除。同一艘船同一发船时间不允许重复班次。<br>
+        <p class="muted">说明：创建班次时一个事务里自动初始化该船全部座位，到达时间按航线时长自动算。取消班次用事务完成退票+座位回滚+逻辑删除。同一艘船的运营时段不能重叠；已产生订单的班次不能修改发船时间、船舶、票价或座位数。<br>
         批量生成最多 31 天、每天最多 12 个时间、单次最多 120 个班次；任一班次时间冲突或座位超容量时整批回滚。<br>
         状态流转：待发布 → 售票中 → 已发船 → 已完成。系统每 60 秒自动按发船/到达时间流转；这里也可手动强制切换（演示用）。恢复售票会在发船时间已过时被拒绝。置为完成会把已检票订单同步改为“已完成”。<br>
         取消班次只允许在发船前操作；取消后已支付/已检票订单全额退款，待支付订单取消。</p>
     </main>
 </div>
+<script>
+    document.querySelectorAll('.edit-schedule').forEach(function (button) {
+        button.addEventListener('click', function () {
+            document.getElementById('action').value = 'edit';
+            document.getElementById('id').value = button.dataset.id;
+            document.getElementById('routeId').value = button.dataset.route;
+            document.getElementById('shipId').value = button.dataset.ship;
+            document.getElementById('departTime').value = button.dataset.depart;
+            document.getElementById('price').value = button.dataset.price;
+            document.getElementById('totalSeats').value = button.dataset.seats;
+            document.getElementById('submitBtn').innerText = '保存修改';
+            document.getElementById('cancelScheduleEdit').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+        });
+    });
+</script>
 </body>
 </html>

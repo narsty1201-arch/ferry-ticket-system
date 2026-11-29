@@ -1,6 +1,7 @@
 package com.ferry.dao;
 
 import com.ferry.entity.Order;
+import com.ferry.entity.Schedule;
 import com.ferry.util.DBUtil;
 import org.junit.After;
 import org.junit.Before;
@@ -19,6 +20,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class OrderPaymentAndCancelTest {
 
@@ -249,6 +251,41 @@ public class OrderPaymentAndCancelTest {
         assertMoney(new BigDecimal("80.00"), refund);
         assertMoney(new BigDecimal("80.00"), refundAmount(orderId));
         assertMoney(new BigDecimal("80.00"), paymentAmount(orderId, "退票退款"));
+    }
+
+    @Test
+    public void checkedInOrderCannotBeRefunded() throws Exception {
+        assertNull(orderDAO.pay(orderId));
+        update("UPDATE [order] SET status=N'已检票' WHERE id=?", orderId);
+        update("UPDATE ticket SET status=N'已检票' WHERE order_id=?", orderId);
+
+        String error = orderDAO.checkRefund(orderId);
+        assertNotNull(error);
+        assertTrue(error, error.contains("已检票"));
+        assertNull(orderDAO.refund(orderId, "已检票退票"));
+        assertEquals("已检票", orderStatus(orderId));
+        assertEquals("已检票", ticketStatus(orderId));
+        assertEquals("已售", seatStatus(seatId));
+    }
+
+    @Test
+    public void scheduleWithOrdersCannotBeEdited() throws Exception {
+        Schedule edited = new Schedule();
+        edited.setId(scheduleId);
+        edited.setRouteId(routeId);
+        edited.setShipId(shipId);
+        edited.setDepartTime(hoursFromNow(72));
+        edited.setPrice(DEFAULT_AMOUNT);
+        edited.setTotalSeats(10);
+
+        try {
+            scheduleDAO.update(edited);
+            fail("已产生订单的班次不能修改");
+        } catch (SQLException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("已产生订单"));
+        }
+        assertEquals("待支付", orderStatus(orderId));
+        assertEquals("待支付", ticketStatus(orderId));
     }
 
     @Test

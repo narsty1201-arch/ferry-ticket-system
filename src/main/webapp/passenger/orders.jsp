@@ -126,7 +126,7 @@
                 </div>
             </div>
             <% } %>
-            <% if ("已支付".equals(st) || "已检票".equals(st)) { %>
+            <% if ("已支付".equals(st)) { %>
             <div class="ops">
                 <form method="post" action="${pageContext.request.contextPath}/book" onsubmit="return confirm('确定退票？将按规则扣手续费')">
                     <%@ include file="/WEB-INF/includes/csrf.jspf" %>

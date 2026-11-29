@@ -592,7 +592,8 @@ public class OrderDAO {
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) return "订单不存在";
                 String st = rs.getString("status");
-                if (!"已支付".equals(st) && !"已检票".equals(st)) return "该订单当前状态不能退票";
+                if ("已检票".equals(st)) return "已检票订单不能退票";
+                if (!"已支付".equals(st)) return "该订单当前状态不能退票";
                 Timestamp depart = rs.getTimestamp("depart_time");
                 if (depart == null || !depart.after(new Timestamp(System.currentTimeMillis()))) {
                     return "班次已发船，不能退票";
@@ -633,9 +634,13 @@ public class OrderDAO {
                         status = rs.getString("status");
                         depart = rs.getTimestamp("depart_time");
                         scheduleId = rs.getInt("schedule_id");
-                        if (!"已支付".equals(status) && !"已检票".equals(status)) {
+                        if ("已检票".equals(status)) {
                             conn.rollback();
-                            return null;   // 只有已支付/已检票可退
+                            return null;   // 已检票只能通过取消班次系统退款，不能普通退票
+                        }
+                        if (!"已支付".equals(status)) {
+                            conn.rollback();
+                            return null;   // 只有已支付且未检票可退
                         }
                         if (depart == null || !depart.after(new Timestamp(System.currentTimeMillis()))) {
                             conn.rollback();
@@ -654,8 +659,8 @@ public class OrderDAO {
                 return null;
             }
             for (Ticket ticket : tickets) {
-                if (!"已支付".equals(ticket.getStatus()) && !"已检票".equals(ticket.getStatus())) {
-                    throw new SQLException("存在未支付或已退票的船票，退票失败");
+                if (!"已支付".equals(ticket.getStatus())) {
+                    throw new SQLException("存在已检票、未支付或已退票的船票，退票失败");
                 }
                 if (!"已售".equals(ticket.getSeatStatus())) {
                     throw new SQLException("座位状态异常，退票失败");
@@ -675,7 +680,7 @@ public class OrderDAO {
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE [order] SET status=N'已退票', refund_amount=?, refund_reason=?, "
                   + "refund_time=GETDATE(), refund_eta=DATEADD(DAY,3,GETDATE()), cancel_time=GETDATE() "
-                  + "WHERE id=? AND status IN (N'已支付',N'已检票')")) {
+                  + "WHERE id=? AND status=N'已支付'")) {
                 ps.setBigDecimal(1, refundAmount);
                 ps.setString(2, finalReason);
                 ps.setInt(3, orderId);
@@ -697,7 +702,7 @@ public class OrderDAO {
             // 船票：已退票
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE ticket SET status=N'已退票' "
-                  + "WHERE order_id=? AND status IN (N'已支付',N'已检票')")) {
+                  + "WHERE order_id=? AND status=N'已支付'")) {
                 ps.setInt(1, orderId);
                 if (ps.executeUpdate() != tickets.size()) {
                     throw new SQLException("船票状态已变化，退票失败");

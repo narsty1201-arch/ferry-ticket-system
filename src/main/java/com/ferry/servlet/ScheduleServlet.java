@@ -114,9 +114,9 @@ public class ScheduleServlet extends HttpServlet {
         }
         if ("edit".equals(action)) s.setStatus(req.getParameter("status"));
 
-        // 时间冲突校验：同一艘船同一发船时间不能有两个未删除班次
-        if (dao.timeConflict(s.getShipId(), s.getDepartTime(), s.getId())) {
-            resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc("时间冲突：该船在这个发船时间已有班次"));
+        // 时间冲突校验：同一艘船的运营区间不能重叠
+        if (dao.timeConflict(s.getShipId(), s.getRouteId(), s.getDepartTime(), s.getId())) {
+            resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc("时间冲突：该船在该时段已有班次"));
             return;
         }
 

@@ -167,6 +167,30 @@ public class ScheduleDAOTest {
     }
 
     @Test
+    public void overlappingScheduleIsRejected() throws Exception {
+        Schedule overlapping = schedule(
+                new Timestamp(setupDepart.getTime() + 60L * 60L * 1000L), 5);
+
+        try {
+            dao.insertWithSeats(overlapping);
+            fail("同一艘船的运营时段重叠时应拒绝创建");
+        } catch (SQLException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("时间冲突"));
+        }
+
+        assertEquals(1, activeScheduleCount());
+    }
+
+    @Test
+    public void adjacentScheduleIsAllowed() throws Exception {
+        Schedule adjacent = schedule(
+                new Timestamp(arrivalTime(scheduleId).getTime() + 60L * 1000L), 5);
+
+        assertTrue(dao.insertWithSeats(adjacent) > 0);
+        assertEquals(2, activeScheduleCount());
+    }
+
+    @Test
     public void cancelledScheduleTimeCanBeReused() throws Exception {
         assertNull(dao.cancelSchedule(scheduleId));
 
