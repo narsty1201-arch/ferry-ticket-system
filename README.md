@@ -193,6 +193,10 @@ mvn test
 - `DateRangeTest`：日期筛选的半开区间与非法区间校验。
 - `UserDAOTest`：管理员账号新增、编辑、密码重置、状态变更和审计事务。
 - `PassengerLinkAndPagingTest`：未注册乘客存 `NULL`、身份证大小写匹配、分页边界。
+- `OrderMultiTicketTest`：多票订单整单支付/退票/检票、二维码票码唯一与历史票码兼容。
+- `SeatConcurrencyTest`：12 个乘客并发抢同一座位，只允许 1 单成功；取消后座位可再次锁定。
+- `QrPayloadTest`、`QrCodeUtilTest`：票码格式解析、PNG 渲染与标准解码器回读。
+- `PasswordUtilTest`：PBKDF2 加盐、旧 MD5 兼容与损坏摘要容错。
 - `XlsxWriterTest`：多工作表、XML 转义、中文工作表名和导出时间格式。
 - `CsrfUtilTest`：令牌生成、稳定性、轮换、参数/请求头校验。
 - `HtmlUtilTest`：HTML 文本与属性输出转义。
