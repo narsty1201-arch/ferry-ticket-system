@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Route,com.ferry.util.Page,java.util.List,java.util.Map" %>
+<%@ page import="com.ferry.entity.Route,com.ferry.util.Page,com.ferry.util.SvgChartUtil,java.util.List,java.util.Map" %>
 <%!
     private String h(Object value) {
         return com.ferry.util.HtmlUtil.escape(value);
@@ -96,7 +96,8 @@
             </div>
             <div><button type="submit" class="btn-sm btn-add">应用筛选</button>
                 <a class="btn-sm btn-secondary" href="${pageContext.request.contextPath}/admin/stats">重置</a>
-                <a class="btn-sm btn-secondary" href="<%= h(exportUrl) %>">导出 Excel</a></div>
+                <a class="btn-sm btn-secondary" href="<%= h(exportUrl) %>">导出 Excel</a>
+                <button type="button" class="btn-sm btn-secondary" onclick="window.print()">打印 / 另存 PDF</button></div>
         </form>
         <% if (filterError != null && !filterError.isEmpty()) { %>
         <p class="msg err"><%= h(filterError) %></p>
@@ -116,6 +117,7 @@
         <div class="sec">
             <h3>售票趋势（<%= "week".equals(granularity) ? "按周" : "month".equals(granularity) ? "按月" : "按日" %>）</h3>
             <p class="muted">按下单时间分组；票量只统计该期间订单中的已支付/已检票船票，净营收已扣减退款。</p>
+            <%= SvgChartUtil.lineChart(trend, "period", "ticket_count", "售票趋势折线图") %>
             <table class="data-table">
                 <thead><tr><th>期间</th><th>成交订单</th><th>有效船票</th><th>净营收</th>
                     <th>退票单数</th><th>退款金额</th><th>退票率</th></tr></thead>
@@ -152,6 +154,7 @@
         <div class="sec">
             <h3>航线平均上座率排名</h3>
             <p class="muted">按航线汇总班次座位数后计算加权上座率，避免不同船型等权平均造成偏差。</p>
+            <%= SvgChartUtil.barChart(routeLoad, "route_name", "rate", "%", "航线上座率柱状图") %>
             <table class="data-table">
                 <thead><tr><th>航线</th><th>港口</th><th>班次数</th><th>总座位</th>
                     <th>已售</th><th>加权上座率</th></tr></thead>
@@ -178,6 +181,7 @@
         <div class="sec">
             <h3>早 / 午 / 晚时段上座率</h3>
             <p class="muted">按发船小时分组，晚班包含 18:00 至次日 04:59。</p>
+            <%= SvgChartUtil.barChart(timePeriods, "period", "rate", "%", "时段上座率柱状图") %>
             <table class="data-table">
                 <thead><tr><th>时段</th><th>班次数</th><th>总座位</th><th>已售</th><th>加权上座率</th></tr></thead>
                 <tbody>
@@ -201,6 +205,7 @@
 
         <div class="sec">
             <h3>按航线统计（GROUP BY + JOIN + SUM）</h3>
+            <%= SvgChartUtil.barChart(byRoute, "route_name", "income", "元", "航线净营收柱状图") %>
             <table class="data-table">
                 <thead><tr><th>航线</th><th>港口</th><th>成交订单</th><th>已检票订单</th>
                     <th>净营收</th><th>退款金额</th><th>有效船票</th><th>已检票（票）</th></tr></thead>
@@ -278,6 +283,7 @@
 
         <div class="sec">
             <h3>退票原因分布（按退款时间筛选）</h3>
+            <%= SvgChartUtil.barChart(refundReasons, "reason", "refund_count", "单", "退票原因柱状图") %>
             <table class="data-table">
                 <thead><tr><th>退票原因</th><th>退票单数</th><th>原订单金额</th><th>实际退款</th></tr></thead>
                 <tbody>
