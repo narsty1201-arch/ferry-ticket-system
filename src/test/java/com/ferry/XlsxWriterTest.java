@@ -56,6 +56,34 @@ public class XlsxWriterTest {
         assertEquals("2026-11-29 08:05", ExcelExportUtil.formatTime(date));
     }
 
+    @Test
+    public void writesLargeWorksheetRowByRow() throws Exception {
+        XlsxWriter workbook = new XlsxWriter();
+        XlsxWriter.Sheet sheet = workbook.addSheet("大批量");
+        sheet.header("序号", "说明");
+        for (int i = 1; i <= 2000; i++) {
+            sheet.row(i, "批量导出-" + i + "-" + "内容".repeat(10));
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        workbook.writeTo(out);
+
+        String xml = unzip(out.toByteArray()).get("xl/worksheets/sheet1.xml");
+        assertEquals(2001, count(xml, "<row r=\""));
+        assertTrue(xml.contains("批量导出-2000-"));
+        assertTrue(xml.endsWith("<autoFilter ref=\"A1:B1\"/></worksheet>"));
+    }
+
+    private int count(String text, String token) {
+        int count = 0;
+        int from = 0;
+        while ((from = text.indexOf(token, from)) >= 0) {
+            count++;
+            from += token.length();
+        }
+        return count;
+    }
+
     private Map<String, String> unzip(byte[] bytes) throws Exception {
         Map<String, String> entries = new LinkedHashMap<String, String>();
         try (ZipInputStream zip = new ZipInputStream(

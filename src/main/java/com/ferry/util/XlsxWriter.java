@@ -2,6 +2,8 @@ package com.ferry.util;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -37,7 +39,9 @@ public final class XlsxWriter {
         put(zip, "xl/_rels/workbook.xml.rels", workbookRelationships());
         put(zip, "xl/styles.xml", styles());
         for (int i = 0; i < sheets.size(); i++) {
-            put(zip, "xl/worksheets/sheet" + (i + 1) + ".xml", worksheet(sheets.get(i)));
+            zip.putNextEntry(new ZipEntry("xl/worksheets/sheet" + (i + 1) + ".xml"));
+            writeWorksheet(zip, sheets.get(i));
+            zip.closeEntry();
         }
         zip.finish();
         zip.flush();
@@ -152,31 +156,35 @@ public final class XlsxWriter {
              + "</styleSheet>";
     }
 
-    private String worksheet(Sheet sheet) {
+    private void writeWorksheet(OutputStream output, Sheet sheet) throws IOException {
         int maxColumns = 1;
         for (Row row : sheet.rows) maxColumns = Math.max(maxColumns, row.values.length);
-        StringBuilder xml = new StringBuilder();
-        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
-           .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
-           .append("<sheetViews><sheetView workbookViewId=\"0\">");
+        Writer xml = new OutputStreamWriter(output, StandardCharsets.UTF_8);
+        xml.write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                + "<sheetViews><sheetView workbookViewId=\"0\">");
         if (!sheet.rows.isEmpty()) {
-            xml.append("<pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/>");
+            xml.write("<pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomRight\" state=\"frozen\"/>");
         }
-        xml.append("</sheetView></sheetViews><sheetData>");
+        xml.write("</sheetView></sheetViews><sheetData>");
+        StringBuilder rowXml = new StringBuilder(256);
         for (int r = 0; r < sheet.rows.size(); r++) {
             Row row = sheet.rows.get(r);
             int rowNumber = r + 1;
-            xml.append("<row r=\"").append(rowNumber).append("\">");
+            rowXml.setLength(0);
+            rowXml.append("<row r=\"").append(rowNumber).append("\">");
             for (int c = 0; c < row.values.length; c++) {
-                appendCell(xml, cellRef(c, rowNumber), row.values[c], row.header);
+                appendCell(rowXml, cellRef(c, rowNumber), row.values[c], row.header);
             }
-            xml.append("</row>");
+            rowXml.append("</row>");
+            xml.write(rowXml.toString());
         }
-        xml.append("</sheetData>");
+        xml.write("</sheetData>");
         if (!sheet.rows.isEmpty()) {
-            xml.append("<autoFilter ref=\"A1:").append(cellRef(maxColumns - 1, 1)).append("\"/>");
+            xml.write("<autoFilter ref=\"A1:" + cellRef(maxColumns - 1, 1) + "\"/>");
         }
-        return xml.append("</worksheet>").toString();
+        xml.write("</worksheet>");
+        xml.flush();
     }
 
     private void appendCell(StringBuilder xml, String ref, Object value, boolean header) {
