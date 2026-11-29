@@ -12,9 +12,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -28,6 +32,7 @@ public class ScheduleDAOTest {
     private int routeId;
     private int shipId;
     private int scheduleId;
+    private Timestamp setupDepart;
 
     @Before
     public void setUp() throws Exception {
@@ -42,12 +47,21 @@ public class ScheduleDAOTest {
                     + "(ship_name,total_seats,ship_type,status,is_deleted) "
                     + "OUTPUT INSERTED.id VALUES (?,10,N'普通船','active',0)",
                     "测试船舶-" + tag);
+            Timestamp requestedDepart = hoursFromNow(48);
             scheduleId = insert(conn, "INSERT INTO schedule"
                     + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,"
                     + "sold_seats,status,is_deleted) "
                     + "OUTPUT INSERTED.id VALUES (?,?,?,?,?,5,1,N'售票中',0)",
-                    routeId, shipId, hoursFromNow(48), hoursFromNow(50),
+                    routeId, shipId, requestedDepart, hoursFromNow(50),
                     new BigDecimal("100.00"));
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT depart_time FROM schedule WHERE id=?")) {
+                ps.setInt(1, scheduleId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                    setupDepart = rs.getTimestamp(1);
+                }
+            }
             for (int i = 1; i <= 5; i++) {
                 String status = i == 1 ? "已售" : "可售";
                 insert(conn, "INSERT INTO seat"
@@ -60,9 +74,10 @@ public class ScheduleDAOTest {
     @After
     public void tearDown() throws Exception {
         try (Connection conn = DBUtil.getConnection()) {
-            if (scheduleId > 0) {
-                execute(conn, "DELETE FROM seat WHERE schedule_id=?", scheduleId);
-                execute(conn, "DELETE FROM schedule WHERE id=?", scheduleId);
+            if (shipId > 0) {
+                execute(conn, "DELETE FROM seat WHERE schedule_id IN "
+                        + "(SELECT id FROM schedule WHERE ship_id=?)", shipId);
+                execute(conn, "DELETE FROM schedule WHERE ship_id=?", shipId);
             }
             if (shipId > 0) execute(conn, "DELETE FROM ship WHERE id=?", shipId);
             if (routeId > 0) execute(conn, "DELETE FROM route WHERE id=?", routeId);
@@ -114,6 +129,56 @@ public class ScheduleDAOTest {
         assertEquals(5, seatCount(scheduleId));
     }
 
+    @Test
+    public void batchCreatesAllSchedulesWithArrivalAndSeats() throws Exception {
+        List<Schedule> schedules = new ArrayList<Schedule>();
+        schedules.add(schedule(hoursFromNow(72), 6));
+        schedules.add(schedule(hoursFromNow(96), 6));
+
+        assertEquals(2, dao.insertBatchWithSeats(schedules));
+
+        assertEquals(3, activeScheduleCount());
+        for (Schedule created : schedules) {
+            assertTrue(created.getId() > 0);
+            assertEquals(6, seatCount(created.getId()));
+            Timestamp expected = new Timestamp(
+                    created.getDepartTime().getTime() + 120L * 60L * 1000L);
+            Timestamp actual = arrivalTime(created.getId());
+            assertTrue(Math.abs(expected.getTime() - actual.getTime()) < 1000L);
+        }
+    }
+
+    @Test
+    public void batchRollsBackEverythingWhenAnyTimeConflicts() throws Exception {
+        List<Schedule> schedules = new ArrayList<Schedule>();
+        schedules.add(schedule(hoursFromNow(72), 6));
+        schedules.add(schedule(hoursFromNow(96), 6));
+        schedules.add(schedule(setupDepart, 6));
+
+        try {
+            dao.insertBatchWithSeats(schedules);
+            fail("任一班次冲突时整批应失败");
+        } catch (SQLException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("时间冲突"));
+        }
+
+        assertEquals("失败批次不能留下已插入班次", 1, activeScheduleCount());
+        assertEquals("已有班次座位不能被失败批次改动", 5, seatCount(scheduleId));
+    }
+
+    @Test
+    public void cancelledScheduleTimeCanBeReused() throws Exception {
+        assertNull(dao.cancelSchedule(scheduleId));
+
+        Schedule replacement = schedule(setupDepart, 5);
+        assertEquals(1, dao.insertBatchWithSeats(Collections.singletonList(replacement)));
+
+        assertEquals(1, queryInt("SELECT COUNT(*) FROM schedule "
+                + "WHERE ship_id=? AND is_deleted=0 AND depart_time="
+                + "(SELECT depart_time FROM schedule WHERE id=?)",
+                shipId, replacement.getId()));
+    }
+
     private Schedule schedule(Timestamp depart, int totalSeats) {
         Schedule s = new Schedule();
         s.setId(scheduleId);
@@ -136,6 +201,10 @@ public class ScheduleDAOTest {
 
     private int seatCount(int targetScheduleId) throws SQLException {
         return queryInt("SELECT COUNT(*) FROM seat WHERE schedule_id=?", targetScheduleId);
+    }
+
+    private int activeScheduleCount() throws SQLException {
+        return queryInt("SELECT COUNT(*) FROM schedule WHERE ship_id=? AND is_deleted=0", shipId);
     }
 
     private String seatStatus(int targetScheduleId, String seatNo) throws SQLException {

@@ -70,7 +70,6 @@ CREATE TABLE dbo.schedule (
     is_deleted      BIT           NOT NULL CONSTRAINT DF_schedule_deleted DEFAULT (0),
     create_time     DATETIME      NOT NULL CONSTRAINT DF_schedule_create DEFAULT (GETDATE()),
     CONSTRAINT PK_schedule PRIMARY KEY (id),
-    CONSTRAINT UQ_sched_ship_time UNIQUE (ship_id, depart_time),
     CONSTRAINT CK_sched_price CHECK (price > 0),
     CONSTRAINT CK_sched_sold CHECK (sold_seats >= 0),
     CONSTRAINT CK_sched_seats CHECK (sold_seats <= total_seats),
@@ -78,6 +77,11 @@ CREATE TABLE dbo.schedule (
     CONSTRAINT FK_sched_route FOREIGN KEY (route_id) REFERENCES dbo.route(id),
     CONSTRAINT FK_sched_ship FOREIGN KEY (ship_id) REFERENCES dbo.ship(id)
 );
+GO
+
+CREATE UNIQUE INDEX UX_sched_ship_time_active
+    ON dbo.schedule(ship_id, depart_time)
+    WHERE is_deleted = 0;
 GO
 
 CREATE TABLE dbo.seat (

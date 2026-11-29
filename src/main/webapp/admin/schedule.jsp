@@ -46,6 +46,27 @@
             </div>
         </form>
 
+        <h3>批量生成班次</h3>
+        <p class="muted">选择日期区间和每日发船时间，系统会按“日期 × 时间”一次生成并初始化座位。任一班次冲突时整批回滚，不会留下半批数据。</p>
+        <form method="post" action="schedule">
+            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+            <input type="hidden" name="action" value="batch">
+            <div class="form-row">
+                <div><label>航线</label><select name="routeId">
+                    <% for (Route r : routes) { %><option value="<%= r.getId() %>"><%= HtmlUtil.escape(r.getRouteName()) %>（<%= HtmlUtil.escape(r.getStartPort()) %>→<%= HtmlUtil.escape(r.getEndPort()) %>）</option><% } %>
+                </select></div>
+                <div><label>船舶</label><select name="shipId">
+                    <% for (Ship s : ships) { %><option value="<%= s.getId() %>"><%= HtmlUtil.escape(s.getShipName()) %>（<%= s.getTotalSeats() %>座）</option><% } %>
+                </select></div>
+                <div><label>开始日期</label><input type="date" name="startDate" required></div>
+                <div><label>结束日期（含当天）</label><input type="date" name="endDate" required></div>
+                <div><label>每日时间（逗号分隔）</label><input name="departTimes" value="08:00,12:00,16:00" placeholder="08:00,12:00,16:00" required></div>
+                <div><label>票价</label><input name="price" type="number" step="0.01" min="0.01" value="80" required></div>
+                <div><label>座位数</label><input name="totalSeats" type="number" min="1" value="100" required></div>
+                <div><button type="submit" class="btn-sm btn-add" onclick="return confirm('将按日期区间批量生成班次，确定？')">批量生成</button></div>
+            </div>
+        </form>
+
         <table class="data-table">
             <tr><th>ID</th><th>航线</th><th>船舶</th><th>发船</th><th>到达</th><th>票价</th><th>已售/总数</th><th>状态</th><th>操作</th></tr>
             <% for (Schedule s : list) { %>
@@ -105,6 +126,7 @@
             <% } %>
         </table>
         <p class="muted">说明：创建班次时一个事务里自动初始化该船全部座位，到达时间按航线时长自动算。取消班次用事务完成退票+座位回滚+逻辑删除。同一艘船同一发船时间不允许重复班次。<br>
+        批量生成最多 31 天、每天最多 12 个时间、单次最多 120 个班次；任一班次时间冲突或座位超容量时整批回滚。<br>
         状态流转：待发布 → 售票中 → 已发船 → 已完成。系统每 60 秒自动按发船/到达时间流转；这里也可手动强制切换（演示用）。恢复售票会在发船时间已过时被拒绝。置为完成会把已检票订单同步改为“已完成”。<br>
         取消班次只允许在发船前操作；取消后已支付/已检票订单全额退款，待支付订单取消。</p>
     </main>

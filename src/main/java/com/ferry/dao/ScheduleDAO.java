@@ -6,8 +6,10 @@ import com.ferry.util.DBUtil;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -138,19 +140,67 @@ public class ScheduleDAO {
      * 到达时间由 发船时间 + 航线航行时长 自动计算。
      */
     public int insertWithSeats(Schedule s) throws SQLException {
+        List<Schedule> schedules = new ArrayList<Schedule>(1);
+        schedules.add(s);
+        insertAllWithSeats(schedules);
+        return s.getId();
+    }
+
+    /**
+     * 批量创建班次及座位。整批共用一个事务：任一班次校验失败或数据库冲突，
+     * 前面已插入的班次和座位全部回滚，不会留下半批排班。
+     */
+    public int insertBatchWithSeats(List<Schedule> schedules) throws SQLException {
+        return insertAllWithSeats(schedules).size();
+    }
+
+    private List<Integer> insertAllWithSeats(List<Schedule> schedules) throws SQLException {
+        if (schedules == null || schedules.isEmpty()) {
+            throw new SQLException("请至少提供一个班次时间");
+        }
+
         Connection conn = null;
         try {
             conn = DBUtil.getConnection();
             conn.setAutoCommit(false);
 
-            if (s.getDepartTime() == null || s.getPrice() == null
-                    || s.getPrice().signum() <= 0 || s.getTotalSeats() <= 0) {
-                throw new SQLException("班次时间、票价或座位数不合法");
+            Map<String, int[]> tripCache = new HashMap<String, int[]>();
+            List<Integer> ids = new ArrayList<Integer>(schedules.size());
+            for (Schedule s : schedules) {
+                ids.add(insertOneWithSeats(conn, s, tripCache));
             }
+            conn.commit();
+            return ids;
+        } catch (SQLException e) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ignored) {
+                }
+            }
+            if (e.getErrorCode() == 2627 || e.getErrorCode() == 2601) {
+                throw new SQLException(
+                        "班次时间冲突：同一船舶同一发船时间已存在，整批未创建", e);
+            }
+            throw e;
+        } finally {
+            if (conn != null) {
+                conn.setAutoCommit(true);
+                DBUtil.close(conn);
+            }
+        }
+    }
 
-            // 1. 取航线航行时长和船舶容量，校验座位数
-            int durationMin;
-            int shipCapacity;
+    private int insertOneWithSeats(Connection conn, Schedule s,
+            Map<String, int[]> tripCache) throws SQLException {
+        if (s == null || s.getDepartTime() == null || s.getPrice() == null
+                || s.getPrice().signum() <= 0 || s.getTotalSeats() <= 0) {
+            throw new SQLException("班次时间、票价或座位数不合法");
+        }
+
+        String tripKey = s.getRouteId() + ":" + s.getShipId();
+        int[] trip = tripCache.get(tripKey);
+        if (trip == null) {
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT r.duration_min, sh.total_seats AS ship_capacity "
                   + "FROM route r WITH (HOLDLOCK) JOIN ship sh WITH (HOLDLOCK) ON sh.id=? "
@@ -159,61 +209,57 @@ public class ScheduleDAO {
                 ps.setInt(2, s.getRouteId());
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) throw new SQLException("航线或船舶不存在");
-                    durationMin = rs.getInt(1);
-                    shipCapacity = rs.getInt("ship_capacity");
+                    trip = new int[] {rs.getInt("duration_min"), rs.getInt("ship_capacity")};
+                    tripCache.put(tripKey, trip);
                 }
-            }
-            if (s.getTotalSeats() > shipCapacity) {
-                throw new SQLException("班次座位数不能超过船舶容量 " + shipCapacity);
-            }
-            if (timeConflictInTransaction(conn, s.getShipId(), s.getDepartTime(), 0)) {
-                throw new SQLException("时间冲突：该船在这个发船时间已有班次");
-            }
-            Timestamp arrive = new Timestamp(
-                    s.getDepartTime().getTime() + durationMin * 60L * 1000L);
-
-            // 2. 插入班次，取回自增 id
-            String sqlSched = "INSERT INTO schedule(route_id,ship_id,depart_time,arrive_time,price,total_seats,status) "
-                            + "VALUES (?,?,?,?,?,?,N'售票中')";
-            int schedId;
-            try (PreparedStatement ps = conn.prepareStatement(sqlSched, Statement.RETURN_GENERATED_KEYS)) {
-                ps.setInt(1, s.getRouteId());
-                ps.setInt(2, s.getShipId());
-                ps.setTimestamp(3, s.getDepartTime());
-                ps.setTimestamp(4, arrive);
-                ps.setBigDecimal(5, s.getPrice());
-                ps.setInt(6, s.getTotalSeats());
-                ps.executeUpdate();
-                try (ResultSet keys = ps.getGeneratedKeys()) {
-                    keys.next();
-                    schedId = keys.getInt(1);
-                }
-            }
-
-            // 3. 从第一层 ship_seat 复制生成第二层班次座位，状态“可售”
-            String sqlSeat = "INSERT INTO seat(schedule_id,seat_no,seat_status) VALUES (?,?,N'可售')";
-            try (PreparedStatement ps = conn.prepareStatement(sqlSeat)) {
-                ps.setInt(1, schedId);
-                // 这里用船舶座位数生成编号，与 ship_seat 保持一致
-                for (int j = 1; j <= s.getTotalSeats(); j++) {
-                    String seatNo = "" + (char) ('A' + (j - 1) / 10) + (((j - 1) % 10) + 1);
-                    ps.setString(2, seatNo);
-                    ps.addBatch();
-                }
-                ps.executeBatch();
-            }
-
-            conn.commit();
-            return schedId;
-        } catch (SQLException e) {
-            if (conn != null) conn.rollback();
-            throw e;
-        } finally {
-            if (conn != null) {
-                conn.setAutoCommit(true);
-                DBUtil.close(conn);
             }
         }
+
+        int durationMin = trip[0];
+        int shipCapacity = trip[1];
+        if (s.getTotalSeats() > shipCapacity) {
+            throw new SQLException("班次座位数不能超过船舶容量 " + shipCapacity);
+        }
+        if (timeConflictInTransaction(conn, s.getShipId(), s.getDepartTime(), 0)) {
+            throw new SQLException("时间冲突：" + s.getDepartTime()
+                    + " 该船已有班次，整批未创建");
+        }
+        Timestamp arrive = new Timestamp(
+                s.getDepartTime().getTime() + durationMin * 60L * 1000L);
+
+        String sqlSched = "INSERT INTO schedule"
+                + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,status) "
+                + "VALUES (?,?,?,?,?,?,N'售票中')";
+        int schedId;
+        try (PreparedStatement ps = conn.prepareStatement(
+                sqlSched, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setInt(1, s.getRouteId());
+            ps.setInt(2, s.getShipId());
+            ps.setTimestamp(3, s.getDepartTime());
+            ps.setTimestamp(4, arrive);
+            ps.setBigDecimal(5, s.getPrice());
+            ps.setInt(6, s.getTotalSeats());
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (!keys.next()) throw new SQLException("班次创建后未返回主键");
+                schedId = keys.getInt(1);
+            }
+        }
+
+        String sqlSeat = "INSERT INTO seat(schedule_id,seat_no,seat_status) "
+                + "VALUES (?,?,N'可售')";
+        try (PreparedStatement ps = conn.prepareStatement(sqlSeat)) {
+            ps.setInt(1, schedId);
+            for (int j = 1; j <= s.getTotalSeats(); j++) {
+                ps.setString(2, seatNo(j));
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        s.setId(schedId);
+        s.setArriveTime(arrive);
+        s.setStatus("售票中");
+        return schedId;
     }
 
     /**

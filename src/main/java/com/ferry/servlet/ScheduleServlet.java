@@ -19,10 +19,22 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
-/** 班次管理：list / add / edit / cancel，含时间冲突校验与取消退票事务，仅管理员可用 */
+/** 班次管理：单条/批量创建、状态切换与取消退票，仅管理员可用。 */
 @WebServlet("/admin/schedule")
 public class ScheduleServlet extends HttpServlet {
+    private static final int MAX_BATCH_DAYS = 31;
+    private static final int MAX_TIMES_PER_DAY = 12;
+    private static final int MAX_BATCH_TOTAL = 120;
+
     private final ScheduleDAO dao = new ScheduleDAO();
     private final RouteDAO routeDAO = new RouteDAO();
     private final ShipDAO shipDAO = new ShipDAO();
@@ -41,6 +53,10 @@ public class ScheduleServlet extends HttpServlet {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
         String action = req.getParameter("action");
+        if ("batch".equals(action)) {
+            handleBatch(req, resp);
+            return;
+        }
         if ("cancel".equals(action) || "status".equals(action)) {
             int id = parseInt(req.getParameter("id"));
             String err;
@@ -116,6 +132,110 @@ public class ScheduleServlet extends HttpServlet {
         }
     }
 
+    private void handleBatch(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        int routeId = parseInt(req.getParameter("routeId"));
+        int shipId = parseInt(req.getParameter("shipId"));
+        if (routeId <= 0 || shipId <= 0) {
+            redirect(req, resp, "请选择航线和船舶");
+            return;
+        }
+
+        LocalDate start;
+        LocalDate end;
+        try {
+            start = LocalDate.parse(trim(req.getParameter("startDate")),
+                    DateTimeFormatter.ISO_LOCAL_DATE);
+            end = LocalDate.parse(trim(req.getParameter("endDate")),
+                    DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (Exception e) {
+            redirect(req, resp, "批量日期格式不正确");
+            return;
+        }
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
+        if (days < 1) {
+            redirect(req, resp, "结束日期不能早于开始日期");
+            return;
+        }
+        if (days > MAX_BATCH_DAYS) {
+            redirect(req, resp, "单次最多生成 " + MAX_BATCH_DAYS + " 天班次");
+            return;
+        }
+
+        Set<LocalTime> times = new TreeSet<LocalTime>();
+        String rawTimes = trim(req.getParameter("departTimes"));
+        if (rawTimes.isEmpty()) {
+            redirect(req, resp, "请填写每日发船时间");
+            return;
+        }
+        for (String token : rawTimes.split("[,，;；\\s]+")) {
+            if (token.isEmpty()) continue;
+            try {
+                LocalTime time = LocalTime.parse(token, DateTimeFormatter.ofPattern("HH:mm"));
+                if (!times.add(time)) {
+                    redirect(req, resp, "每日发船时间不能重复：" + token);
+                    return;
+                }
+            } catch (Exception e) {
+                redirect(req, resp, "发船时间格式应为 HH:mm：" + token);
+                return;
+            }
+        }
+        if (times.isEmpty() || times.size() > MAX_TIMES_PER_DAY) {
+            redirect(req, resp, "每日最多 " + MAX_TIMES_PER_DAY + " 个发船时间");
+            return;
+        }
+        if (days * times.size() > MAX_BATCH_TOTAL) {
+            redirect(req, resp, "单次最多生成 " + MAX_BATCH_TOTAL + " 个班次");
+            return;
+        }
+
+        BigDecimal price;
+        try {
+            price = new BigDecimal(trim(req.getParameter("price")));
+        } catch (Exception e) {
+            redirect(req, resp, "票价格式不正确");
+            return;
+        }
+        if (price.signum() <= 0) {
+            redirect(req, resp, "票价必须大于 0");
+            return;
+        }
+        int totalSeats = parseInt(req.getParameter("totalSeats"));
+        if (totalSeats <= 0) {
+            redirect(req, resp, "座位数必须大于 0");
+            return;
+        }
+
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+        List<Schedule> schedules = new ArrayList<Schedule>();
+        for (long offset = 0; offset < days; offset++) {
+            LocalDate date = start.plusDays(offset);
+            for (LocalTime time : times) {
+                Timestamp depart = Timestamp.valueOf(date.atTime(time));
+                if (!depart.after(now)) {
+                    redirect(req, resp, "发船时间必须晚于当前时间：" + depart);
+                    return;
+                }
+                Schedule s = new Schedule();
+                s.setRouteId(routeId);
+                s.setShipId(shipId);
+                s.setDepartTime(depart);
+                s.setPrice(price);
+                s.setTotalSeats(totalSeats);
+                schedules.add(s);
+            }
+        }
+
+        try {
+            int count = dao.insertBatchWithSeats(schedules);
+            redirect(req, resp, "批量创建成功：" + count + " 个班次，共初始化 "
+                    + (count * totalSeats) + " 个座位");
+        } catch (SQLException e) {
+            e.printStackTrace();
+            redirect(req, resp, "批量创建失败：" + e.getMessage());
+        }
+    }
+
     /** 加载列表页需要的数据：班次列表 + 航线/船舶下拉选项 */
     private void loadListPage(HttpServletRequest req, HttpServletResponse resp, String msg)
             throws ServletException, IOException {
@@ -139,6 +259,15 @@ public class ScheduleServlet extends HttpServlet {
     private int parseInt(String s) {
         try { return Integer.parseInt(s == null ? "0" : s.trim()); }
         catch (NumberFormatException e) { return 0; }
+    }
+
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private void redirect(HttpServletRequest req, HttpServletResponse resp, String msg)
+            throws IOException {
+        resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc(msg));
     }
 
     private Timestamp parseTime(String s) throws Exception {
