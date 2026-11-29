@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.util.Page,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.util.Page,com.ferry.util.HtmlUtil,java.util.List,java.text.SimpleDateFormat" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     Page<Order> pageData = (Page<Order>) request.getAttribute("pageData");
@@ -32,7 +32,7 @@
     <main class="admin-main">
         <div class="page-kicker"><span class="ico ico-orders ico-sm"></span>交易管理</div>
         <h2>订单管理</h2>
-        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= msg %></p><% } %>
+        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= HtmlUtil.escape(msg) %></p><% } %>
 
         <form class="form-row" method="get" action="orders">
             <div><label>订单状态</label>
@@ -47,7 +47,7 @@
                 </select>
             </div>
             <div><label>关键字（订单号 / 乘客姓名 / 登录账号 / 手机号）</label>
-                <input name="keyword" value="<%= keyword %>" placeholder="如 FD2026..."></div>
+                <input name="keyword" value="<%= HtmlUtil.escape(keyword) %>" placeholder="如 FD2026..."></div>
             <div><button type="submit" class="btn-sm btn-add">查询</button></div>
             <div><a class="btn-sm btn-secondary"
                     href="<%= com.ferry.util.HtmlUtil.escape(exportUrl) %>">导出 Excel</a></div>
@@ -65,13 +65,13 @@
                            : "已取消".equals(o.getStatus()) || "已退票".equals(o.getStatus()) ? "tag-bad" : "";
             %>
                 <tr>
-                    <td><%= o.getOrderNo() %></td>
-                    <td><%= o.getPassengerName() == null ? "-" : o.getPassengerName() %></td>
-                    <td><%= o.getRouteName() == null ? "-" : o.getRouteName() %><br>
-                        <span class="muted"><%= o.getDepartTime() == null ? "" : fmt.format(o.getDepartTime()) %> · <%= o.getShipName() == null ? "" : o.getShipName() %></span></td>
-                    <td><%= o.getSeatNo() == null ? "-" : o.getSeatNo() %></td>
-                    <td>￥<%= o.getTotalAmount() %></td>
-                    <td><span class="tag <%= cls %>"><%= o.getStatus() %></span></td>
+                    <td><%= HtmlUtil.escape(o.getOrderNo()) %></td>
+                    <td><%= o.getPassengerName() == null ? "-" : HtmlUtil.escape(o.getPassengerName()) %></td>
+                    <td><%= o.getRouteName() == null ? "-" : HtmlUtil.escape(o.getRouteName()) %><br>
+                        <span class="muted"><%= o.getDepartTime() == null ? "" : fmt.format(o.getDepartTime()) %> · <%= o.getShipName() == null ? "" : HtmlUtil.escape(o.getShipName()) %></span></td>
+                    <td><%= o.getSeatNo() == null ? "-" : HtmlUtil.escape(o.getSeatNo()) %></td>
+                    <td>￥<%= HtmlUtil.escape(o.getTotalAmount()) %></td>
+                    <td><span class="tag <%= cls %>"><%= HtmlUtil.escape(o.getStatus()) %></span></td>
                     <td><%= o.getCreateTime() == null ? "" : fmt.format(o.getCreateTime()) %></td>
                     <td><button type="button" class="btn-sm btn-add" onclick="toggleDetail(<%= o.getId() %>)">详情</button></td>
                 </tr>
@@ -79,11 +79,11 @@
                     <td colspan="8">
                         班次ID：<%= o.getScheduleId() %>　乘客账号：<%= o.getPassengerId() == null ? "未注册乘客" : o.getPassengerId() %>　售票员ID：<%= o.getSellerId() == null ? "-" : o.getSellerId() %><br>
                         支付时间：<%= o.getPayTime() == null ? "-" : fmt.format(o.getPayTime()) %>　取消时间：<%= o.getCancelTime() == null ? "-" : fmt.format(o.getCancelTime()) %><br>
-                        退款金额：<%= o.getRefundAmount() == null ? "-" : "￥" + o.getRefundAmount() %>　退款原因：<%= o.getRefundReason() == null ? "-" : o.getRefundReason() %>　退款时间：<%= o.getRefundTime() == null ? "-" : fmt.format(o.getRefundTime()) %><br>
+                        退款金额：<%= o.getRefundAmount() == null ? "-" : "￥" + HtmlUtil.escape(o.getRefundAmount()) %>　退款原因：<%= o.getRefundReason() == null ? "-" : HtmlUtil.escape(o.getRefundReason()) %>　退款时间：<%= o.getRefundTime() == null ? "-" : fmt.format(o.getRefundTime()) %><br>
                         预计到账：<%= o.getRefundEta() == null ? "-" : new java.text.SimpleDateFormat("yyyy-MM-dd").format(o.getRefundEta()) + " 前（3个工作日）" %><br>
                         <% java.util.List<String> logs = paymentLogs.get(o.getId());
                            if (logs != null && !logs.isEmpty()) { %>
-                        资金流水：<% for (String log : logs) { %><br>　· <%= log %><% } %><% } %>
+                        资金流水：<% for (String log : logs) { %><br>　· <%= HtmlUtil.escape(log) %><% } %><% } %>
                     </td>
                 </tr>
             <% } %>

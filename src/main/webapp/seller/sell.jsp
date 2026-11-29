@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Schedule,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Schedule,com.ferry.util.HtmlUtil,java.util.List,java.text.SimpleDateFormat" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     @SuppressWarnings("unchecked")
@@ -29,14 +29,14 @@
     <main class="desk-main">
         <div class="page-kicker"><span class="ico ico-sale ico-sm"></span>代客售票</div>
         <h2>选择班次</h2>
-        <% if (msg != null && !msg.isEmpty()) { %><p class="msg err"><%= msg %></p><% } %>
+        <% if (msg != null && !msg.isEmpty()) { %><p class="msg err"><%= HtmlUtil.escape(msg) %></p><% } %>
         <form class="form-row" method="get" action="<%= ctx %>/seller/sell">
             <div>
                 <label for="startPort">出发港</label>
                 <select id="startPort" name="startPort">
                     <option value="">全部出发港</option>
                     <% for (String port : ports) { %>
-                    <option value="<%= port %>" <%= port.equals(startPort) ? "selected" : "" %>><%= port %></option>
+                    <option value="<%= HtmlUtil.escape(port) %>" <%= port.equals(startPort) ? "selected" : "" %>><%= HtmlUtil.escape(port) %></option>
                     <% } %>
                 </select>
             </div>
@@ -45,13 +45,13 @@
                 <select id="endPort" name="endPort">
                     <option value="">全部到达港</option>
                     <% for (String port : ports) { %>
-                    <option value="<%= port %>" <%= port.equals(endPort) ? "selected" : "" %>><%= port %></option>
+                    <option value="<%= HtmlUtil.escape(port) %>" <%= port.equals(endPort) ? "selected" : "" %>><%= HtmlUtil.escape(port) %></option>
                     <% } %>
                 </select>
             </div>
             <div>
                 <label for="travelDate">出发日期</label>
-                <input type="date" id="travelDate" name="travelDate" value="<%= travelDate == null ? "" : travelDate %>">
+                <input type="date" id="travelDate" name="travelDate" value="<%= HtmlUtil.escape(travelDate) %>">
             </div>
             <div>
                 <button class="btn" type="submit">查询</button>
@@ -70,13 +70,13 @@
             <% for (Schedule s : list) { %>
                 <tr>
                     <td><%= s.getId() %></td>
-                    <td><%= s.getRouteName() %></td>
-                    <td><%= s.getStartPort() %> → <%= s.getEndPort() %></td>
-                    <td><%= s.getShipName() %></td>
+                    <td><%= HtmlUtil.escape(s.getRouteName()) %></td>
+                    <td><%= HtmlUtil.escape(s.getStartPort()) %> → <%= HtmlUtil.escape(s.getEndPort()) %></td>
+                    <td><%= HtmlUtil.escape(s.getShipName()) %></td>
                     <td><%= s.getDepartTime() == null ? "" : fmt.format(s.getDepartTime()) %></td>
-                    <td>￥<%= s.getPrice() %></td>
+                    <td>￥<%= HtmlUtil.escape(s.getPrice()) %></td>
                     <td><%= s.getRemainSeats() %>/<%= s.getTotalSeats() %></td>
-                    <td><%= s.getStatus() %></td>
+                    <td><%= HtmlUtil.escape(s.getStatus()) %></td>
                     <td>
                         <% if ("售票中".equals(s.getStatus()) && s.getRemainSeats() > 0) { %>
                         <a class="btn-sm btn-add" href="<%= ctx %>/book?action=seats&scheduleId=<%= s.getId() %>"><span class="ico ico-seat ico-sm"></span>选座购票</a>

@@ -2,6 +2,7 @@ package com.ferry.servlet;
 
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
+import com.ferry.util.CsrfUtil;
 import com.ferry.util.MD5Util;
 
 import javax.servlet.ServletException;
@@ -45,9 +46,12 @@ public class LoginServlet extends HttpServlet {
             return;
         }
 
-        // 登录成功：写 Session，清失败计数，按角色进入不同界面
+        // 登录成功：重建会话，防止会话固定，并轮换 CSRF 令牌
         userDAO.clearFail(username);
-        HttpSession session = req.getSession();
+        HttpSession old = req.getSession(false);
+        if (old != null) old.invalidate();
+        HttpSession session = req.getSession(true);
+        CsrfUtil.rotate(session);
         session.setAttribute("loginUser", user);
         session.setAttribute("userId", user.getId());
         session.setAttribute("userName", user.getRealName());

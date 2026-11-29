@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.util.Page,java.util.List,java.util.Map" %>
+<%@ page import="com.ferry.util.Page,com.ferry.util.HtmlUtil,java.util.List,java.util.Map" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     Page<Map<String, Object>> pageData = (Page<Map<String, Object>>) request.getAttribute("pageData");
@@ -32,15 +32,15 @@
             <% for (int i = 0; i < records.size(); i++) { Map<String,Object> r = records.get(i); %>
             <tr>
                 <td><%= i+1 %></td>
-                <td><%= r.get("order_no") %></td>
-                <td><%= r.get("passenger_name") %></td>
-                <td><%= r.get("id_card") %></td>
-                <td><%= r.get("seat_no") %></td>
-                <td><%= r.get("route_name") %></td>
-                <td><%= r.get("depart_time") %></td>
-                <td><%= r.get("check_time") %></td>
-                <td><%= r.get("seller_name") %></td>
-                <td><%= r.get("status") %></td>
+                <td><%= HtmlUtil.escape(r.get("order_no")) %></td>
+                <td><%= HtmlUtil.escape(r.get("passenger_name")) %></td>
+                <td><%= HtmlUtil.escape(r.get("id_card")) %></td>
+                <td><%= HtmlUtil.escape(r.get("seat_no")) %></td>
+                <td><%= HtmlUtil.escape(r.get("route_name")) %></td>
+                <td><%= HtmlUtil.escape(r.get("depart_time")) %></td>
+                <td><%= HtmlUtil.escape(r.get("check_time")) %></td>
+                <td><%= HtmlUtil.escape(r.get("seller_name")) %></td>
+                <td><%= HtmlUtil.escape(r.get("status")) %></td>
             </tr>
             <% } %>
             <% if (records.isEmpty()) { %><tr><td colspan="10" style="text-align:center;color:#9ca3af">暂无检票记录</td></tr><% } %>

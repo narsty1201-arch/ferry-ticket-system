@@ -1,5 +1,10 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Schedule,com.ferry.entity.SeatCell,java.util.List,java.util.Map,java.util.LinkedHashMap,java.util.ArrayList,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Schedule,com.ferry.entity.SeatCell,com.ferry.util.HtmlUtil,java.util.List,java.util.Map,java.util.LinkedHashMap,java.util.ArrayList,java.text.SimpleDateFormat" %>
+<%!
+    private static String h(Object value) {
+        return HtmlUtil.escape(value);
+    }
+%>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     Schedule s = (Schedule) request.getAttribute("sched");
@@ -41,16 +46,16 @@
     <%@ include file="/WEB-INF/includes/seller-nav.jspf" %>
     <main class="desk-main">
         <div class="page-kicker"><span class="ico ico-sale ico-sm"></span>代客售票</div>
-        <h2>代客选座 · <%= s.getRouteName() %></h2>
+        <h2>代客选座 · <%= h(s.getRouteName()) %></h2>
         <div class="seller-seat-layout">
             <section class="seller-seat-map">
                 <div class="trip-banner">
                     <div class="trip-main">
-                        <span><%= s.getStartPort() %></span><span class="port-arrow">→</span><span><%= s.getEndPort() %></span>
-                        <span class="dot">·</span><span class="ship-name"><%= s.getShipName() %></span>
+                        <span><%= h(s.getStartPort()) %></span><span class="port-arrow">→</span><span><%= h(s.getEndPort()) %></span>
+                        <span class="dot">·</span><span class="ship-name"><%= h(s.getShipName()) %></span>
                     </div>
                     <div class="trip-meta">
-                        <span><%= departText %></span><span class="dot">·</span><span>票价 <b>￥<%= s.getPrice() %></b></span>
+                        <span><%= h(departText) %></span><span class="dot">·</span><span>票价 <b>￥<%= h(s.getPrice()) %></b></span>
                     </div>
                 </div>
 
@@ -71,16 +76,16 @@
                         <% for (Map.Entry<String, List<SeatCell>> entry : rows.entrySet()) {
                                List<SeatCell> row = entry.getValue(); %>
                         <div class="seat-row">
-                            <span class="row-label"><%= entry.getKey() %></span>
+                            <span class="row-label"><%= h(entry.getKey()) %></span>
                             <% for (int i = 0; i < row.size(); i++) {
                                    if (i == 5) { %><span class="seat-aisle" aria-hidden="true"></span><% }
                                    SeatCell cell = row.get(i);
                                    String state = cell.isAvailable() ? "available"
                                            : ("已售".equals(cell.getStatus()) ? "sold" : "locked"); %>
-                            <button type="button" class="seat <%= state %>" data-seat="<%= cell.getSeatNo() %>"
-                                    aria-label="<%= cell.getSeatNo() %> <%= cell.getStatus() %>"
+                            <button type="button" class="seat <%= state %>" data-seat="<%= h(cell.getSeatNo()) %>"
+                                    aria-label="<%= h(cell.getSeatNo()) %> <%= h(cell.getStatus()) %>"
                                     <%= cell.isAvailable() ? "" : "disabled" %>
-                                    onclick="pick(this)"><%= cell.getSeatNo() %></button>
+                                    onclick="pick(this)"><%= h(cell.getSeatNo()) %></button>
                             <% } %>
                         </div>
                         <% } %>
@@ -104,10 +109,13 @@
                     </div>
 
                     <% if (msg != null && !msg.isEmpty()) { %>
-                    <p class="msg err"><span class="ico ico-info ico-sm"></span><span><%= msg %></span></p>
+                    <p class="msg err"><span class="ico ico-info ico-sm"></span><span><%= h(msg) %></span></p>
                     <% } %>
 
-                    <form method="post" action="<%= ctx %>/book" onsubmit="return checkForm()">
+                    <form method="post" action="<%= ctx %>/book" id="orderForm"
+                          data-price="<%= h(s.getPrice()) %>" data-preselect="<%= h(preselect) %>"
+                          onsubmit="return checkForm()">
+                        <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                         <input type="hidden" name="action" value="order">
                         <input type="hidden" name="scheduleId" value="<%= s.getId() %>">
                         <input type="hidden" name="seatNo" id="seatNo" value="">
@@ -131,7 +139,8 @@
 </div>
 <script>
     var picked = [];
-    var price = Number('<%= s.getPrice() %>');
+    var orderForm = document.getElementById('orderForm');
+    var price = Number(orderForm.dataset.price);
     function pick(el){
         var seat = el.getAttribute('data-seat');
         var index = picked.indexOf(seat);
@@ -148,11 +157,14 @@
         var summary = document.getElementById('seatSummary');
         var text = document.getElementById('seatSummaryText');
         if (picked.length === 0) {
-            text.innerHTML = '尚未选择座位';
+            text.textContent = '尚未选择座位';
             summary.classList.remove('has-seat');
         } else {
-            text.innerHTML = '<b>已选 ' + picked.join('、') + '</b> · ￥' +
-                (price * picked.length).toFixed(2);
+            text.textContent = '';
+            var strong = document.createElement('b');
+            strong.textContent = '已选 ' + picked.join('、');
+            text.appendChild(strong);
+            text.appendChild(document.createTextNode(' · ￥' + (price * picked.length).toFixed(2)));
             summary.classList.add('has-seat');
         }
         syncPassengerCards();
@@ -192,9 +204,13 @@
         return true;
     }
     (function(){
-        var pre = '<%= preselect %>';
+        var pre = orderForm.dataset.preselect;
         if (!pre) return;
-        var el = document.querySelector('.seat.available[data-seat="' + pre + '"]');
+        var seats = document.querySelectorAll('.seat.available');
+        var el = null;
+        for (var i = 0; i < seats.length; i++) {
+            if (seats[i].getAttribute('data-seat') === pre) { el = seats[i]; break; }
+        }
         if (el) pick(el);
     })();
 </script>

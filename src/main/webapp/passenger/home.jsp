@@ -15,7 +15,7 @@
     <div class="phone-head"><span class="ico ico-ferry"></span>轮渡码头 · 乘客端</div>
     <div class="phone-body">
         <section class="home-hero">
-            <h2>你好，${sessionScope.userName}</h2>
+            <h2>你好，<%= com.ferry.util.HtmlUtil.escape(session.getAttribute("userName")) %></h2>
             <p>查询班次、选择座位，轻松开启水上行程。</p>
             <img src="${pageContext.request.contextPath}/images/ferry-header.png" alt="">
         </section>

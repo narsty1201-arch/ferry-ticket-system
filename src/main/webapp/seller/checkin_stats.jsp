@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="java.util.List,java.util.Map" %>
+<%@ page import="com.ferry.util.HtmlUtil,java.util.List,java.util.Map" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     @SuppressWarnings("unchecked")
@@ -31,12 +31,12 @@
                 double rate = 0; try { rate = Double.parseDouble(String.valueOf(s.get("rate"))); } catch (Exception ignored) {}
             %>
             <tr>
-                <td><%= s.get("schedule_id") %></td>
-                <td><%= s.get("route_name") %></td>
-                <td><%= s.get("depart_time") %></td>
-                <td><%= s.get("sold") %></td>
-                <td><%= s.get("checked") %></td>
-                <td><span class="rate-bar"><i style="width:<%= rate %>%"></i></span> <%= s.get("rate") %>%</td>
+                <td><%= HtmlUtil.escape(s.get("schedule_id")) %></td>
+                <td><%= HtmlUtil.escape(s.get("route_name")) %></td>
+                <td><%= HtmlUtil.escape(s.get("depart_time")) %></td>
+                <td><%= HtmlUtil.escape(s.get("sold")) %></td>
+                <td><%= HtmlUtil.escape(s.get("checked")) %></td>
+                <td><span class="rate-bar"><i style="width:<%= rate %>%"></i></span> <%= HtmlUtil.escape(s.get("rate")) %>%</td>
             </tr>
             <% } %>
         </table>

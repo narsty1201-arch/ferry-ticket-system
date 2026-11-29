@@ -23,35 +23,9 @@ public class RouteServlet extends HttpServlet {
             throws ServletException, IOException {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
-        String action = req.getParameter("action");
-        if (action == null) action = "list";
-
-        try {
-            switch (action) {
-                case "delete": {
-                    int id = parseInt(req.getParameter("id"));
-                    dao.logicDelete(id);
-                    resp.sendRedirect(req.getContextPath() + "/admin/route?msg=" + enc("航线已删除（逻辑删除）"));
-                    return;
-                }
-                case "status": {
-                    int id = parseInt(req.getParameter("id"));
-                    String st = "active".equals(req.getParameter("to")) ? "closed" : "active";
-                    dao.changeStatus(id, st);
-                    resp.sendRedirect(req.getContextPath() + "/admin/route?msg=" + enc("航线状态已更新"));
-                    return;
-                }
-                default:
-                    req.setAttribute("list", dao.findAll());
-                    req.setAttribute("msg", req.getParameter("msg"));
-                    req.getRequestDispatcher("/admin/route.jsp").forward(req, resp);
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-            req.setAttribute("list", dao.findAll());
-            req.setAttribute("msg", "操作失败：" + e.getMessage());
-            req.getRequestDispatcher("/admin/route.jsp").forward(req, resp);
-        }
+        req.setAttribute("list", dao.findAll());
+        req.setAttribute("msg", req.getParameter("msg"));
+        req.getRequestDispatcher("/admin/route.jsp").forward(req, resp);
     }
 
     @Override
@@ -60,6 +34,27 @@ public class RouteServlet extends HttpServlet {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
         String action = req.getParameter("action");
+        try {
+            if ("delete".equals(action)) {
+                dao.logicDelete(parseInt(req.getParameter("id")));
+                resp.sendRedirect(req.getContextPath() + "/admin/route?msg="
+                        + enc("航线已删除（逻辑删除）"));
+                return;
+            }
+            if ("status".equals(action)) {
+                int id = parseInt(req.getParameter("id"));
+                String st = "active".equals(req.getParameter("to")) ? "closed" : "active";
+                dao.changeStatus(id, st);
+                resp.sendRedirect(req.getContextPath() + "/admin/route?msg=" + enc("航线状态已更新"));
+                return;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            resp.sendRedirect(req.getContextPath() + "/admin/route?msg="
+                    + enc("操作失败：" + e.getMessage()));
+            return;
+        }
+
         Route r = new Route();
         String idStr = req.getParameter("id");
         if (idStr != null && !idStr.trim().isEmpty()) r.setId(parseInt(idStr));

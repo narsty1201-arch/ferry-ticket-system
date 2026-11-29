@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Schedule,com.ferry.entity.Route,com.ferry.entity.Ship,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Schedule,com.ferry.entity.Route,com.ferry.entity.Ship,com.ferry.util.HtmlUtil,java.util.List,java.text.SimpleDateFormat" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     List<Schedule> list = (List<Schedule>) request.getAttribute("list");
@@ -26,17 +26,18 @@
     <main class="admin-main">
         <div class="page-kicker"><span class="ico ico-calendar ico-sm"></span>运营计划</div>
         <h2>班次管理</h2>
-        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= msg %></p><% } %>
+        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= HtmlUtil.escape(msg) %></p><% } %>
 
         <form method="post" action="schedule">
+            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
             <input type="hidden" name="action" id="action" value="add">
             <input type="hidden" name="id" id="id" value="">
             <div class="form-row">
                 <div><label>航线</label><select name="routeId" id="routeId">
-                    <% for (Route r : routes) { %><option value="<%= r.getId() %>"><%= r.getRouteName() %>（<%= r.getStartPort() %>→<%= r.getEndPort() %>）</option><% } %>
+                    <% for (Route r : routes) { %><option value="<%= r.getId() %>"><%= HtmlUtil.escape(r.getRouteName()) %>（<%= HtmlUtil.escape(r.getStartPort()) %>→<%= HtmlUtil.escape(r.getEndPort()) %>）</option><% } %>
                 </select></div>
                 <div><label>船舶</label><select name="shipId" id="shipId">
-                    <% for (Ship s : ships) { %><option value="<%= s.getId() %>"><%= s.getShipName() %>（<%= s.getTotalSeats() %>座）</option><% } %>
+                    <% for (Ship s : ships) { %><option value="<%= s.getId() %>"><%= HtmlUtil.escape(s.getShipName()) %>（<%= s.getTotalSeats() %>座）</option><% } %>
                 </select></div>
                 <div><label>发船时间</label><input name="departTime" id="departTime" placeholder="2026-11-25 08:00" required></div>
                 <div><label>票价</label><input name="price" id="price" type="number" step="0.01" min="0.01" value="80" required></div>
@@ -50,26 +51,53 @@
             <% for (Schedule s : list) { %>
                 <tr>
                     <td><%= s.getId() %></td>
-                    <td><%= s.getRouteName() %></td>
-                    <td><%= s.getShipName() %></td>
+                    <td><%= HtmlUtil.escape(s.getRouteName()) %></td>
+                    <td><%= HtmlUtil.escape(s.getShipName()) %></td>
                     <td><%= fmt.format(s.getDepartTime()) %></td>
                     <td><%= fmt.format(s.getArriveTime()) %></td>
                     <td>￥<%= s.getPrice() %></td>
                     <td><%= s.getSoldSeats() %>/<%= s.getTotalSeats() %></td>
-                    <td><%= s.getStatus() %></td>
+                    <td><%= HtmlUtil.escape(s.getStatus()) %></td>
                     <td>
                         <div class="op-group">
                         <% if (!"已发船".equals(s.getStatus()) && !"已完成".equals(s.getStatus())) { %>
-                            <a href="schedule?action=status&id=<%= s.getId() %>&to=<%= java.net.URLEncoder.encode("已发船","UTF-8") %>" onclick="return confirm('强制发船后该班次立即停止售票，确定？')"><button class="btn-sm btn-status">强制发船</button></a>
+                            <form class="inline-form" method="post" action="schedule"
+                                  onsubmit="return confirm('强制发船后该班次立即停止售票，确定？')">
+                                <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                                <input type="hidden" name="action" value="status">
+                                <input type="hidden" name="id" value="<%= s.getId() %>">
+                                <input type="hidden" name="to" value="已发船">
+                                <button class="btn-sm btn-status">强制发船</button>
+                            </form>
                         <% } %>
                         <% if (!"已完成".equals(s.getStatus())) { %>
-                            <a href="schedule?action=status&id=<%= s.getId() %>&to=<%= java.net.URLEncoder.encode("已完成","UTF-8") %>" onclick="return confirm('置为已完成后，已检票订单同步闭环，确定？')"><button class="btn-sm btn-ok">置为完成</button></a>
+                            <form class="inline-form" method="post" action="schedule"
+                                  onsubmit="return confirm('置为已完成后，已检票订单同步闭环，确定？')">
+                                <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                                <input type="hidden" name="action" value="status">
+                                <input type="hidden" name="id" value="<%= s.getId() %>">
+                                <input type="hidden" name="to" value="已完成">
+                                <button class="btn-sm btn-ok">置为完成</button>
+                            </form>
                         <% } %>
                         <% if ("已发船".equals(s.getStatus()) || "待发布".equals(s.getStatus())) { %>
-                            <a href="schedule?action=status&id=<%= s.getId() %>&to=<%= java.net.URLEncoder.encode("售票中","UTF-8") %>" onclick="return confirm('恢复售票后乘客可重新购买（发船时间已过会被拒绝），确定？')"><button class="btn-sm btn-add">恢复售票</button></a>
+                            <form class="inline-form" method="post" action="schedule"
+                                  onsubmit="return confirm('恢复售票后乘客可重新购买（发船时间已过会被拒绝），确定？')">
+                                <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                                <input type="hidden" name="action" value="status">
+                                <input type="hidden" name="id" value="<%= s.getId() %>">
+                                <input type="hidden" name="to" value="售票中">
+                                <button class="btn-sm btn-add">恢复售票</button>
+                            </form>
                         <% } %>
                         <% if ("待发布".equals(s.getStatus()) || "售票中".equals(s.getStatus())) { %>
-                        <a href="schedule?action=cancel&id=<%= s.getId() %>" onclick="return confirm('取消班次将自动全额退票，确定？')"><button class="btn-sm btn-del">取消班次</button></a>
+                        <form class="inline-form" method="post" action="schedule"
+                              onsubmit="return confirm('取消班次将自动全额退票，确定？')">
+                            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                            <input type="hidden" name="action" value="cancel">
+                            <input type="hidden" name="id" value="<%= s.getId() %>">
+                            <button class="btn-sm btn-del">取消班次</button>
+                        </form>
                         <% } %>
                         </div>
                     </td>

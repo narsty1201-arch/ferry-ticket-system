@@ -1,4 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.ferry.util.HtmlUtil" %>
 <%
     String error = (String) request.getAttribute("error");
 %>
@@ -15,8 +16,9 @@
     <div class="login-brand"><span class="brand-mark"><span class="ico ico-ferry"></span></span></div>
     <h1>乘客注册</h1>
     <p class="subtitle">完善实名信息后即可在线购票</p>
-    <% if (error != null) { %><div class="msg err"><%= error %></div><% } %>
+    <% if (error != null) { %><div class="msg err"><%= HtmlUtil.escape(error) %></div><% } %>
     <form action="${pageContext.request.contextPath}/register" method="post">
+        <%@ include file="/WEB-INF/includes/csrf.jspf" %>
         <label>用户名<input type="text" name="username" required placeholder="4-20位字母数字下划线"></label>
         <label>密码<input type="password" name="password" required placeholder="至少6位"></label>
         <label>真实姓名<input type="text" name="realName" required></label>

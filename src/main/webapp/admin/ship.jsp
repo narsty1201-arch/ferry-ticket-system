@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Ship,java.util.List" %>
+<%@ page import="com.ferry.entity.Ship,com.ferry.util.HtmlUtil,java.util.List" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     List<Ship> list = (List<Ship>) request.getAttribute("list");
@@ -21,9 +21,10 @@
     <main class="admin-main">
         <div class="page-kicker"><span class="ico ico-ship ico-sm"></span>基础资料</div>
         <h2>船舶管理</h2>
-        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= msg %></p><% } %>
+        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= HtmlUtil.escape(msg) %></p><% } %>
 
         <form method="post" action="ship">
+            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
             <input type="hidden" name="action" id="action" value="add">
             <input type="hidden" name="id" id="id" value="">
             <div class="form-row">
@@ -44,14 +45,25 @@
             <% for (Ship s : list) { %>
                 <tr>
                     <td><%= s.getId() %></td>
-                    <td><%= s.getShipName() %></td>
+                    <td><%= HtmlUtil.escape(s.getShipName()) %></td>
                     <td><%= s.getTotalSeats() %></td>
-                    <td><%= s.getShipType() %></td>
-                    <td><%= s.getDescription()==null?"":s.getDescription() %></td>
+                    <td><%= HtmlUtil.escape(s.getShipType()) %></td>
+                    <td><%= HtmlUtil.escape(s.getDescription()) %></td>
                     <td><%= "active".equals(s.getStatus()) ? "启用" : "停用" %></td>
                     <td>
-                        <button class="btn-sm btn-add" onclick="edit(<%= s.getId() %>,'<%= s.getShipName() %>',<%= s.getTotalSeats() %>,'<%= s.getShipType() %>','<%= s.getDescription()==null?"":s.getDescription() %>')">编辑</button>
-                        <a href="ship?action=delete&id=<%= s.getId() %>" onclick="return confirm('确定删除该船舶？')"><button class="btn-sm btn-del">删除</button></a>
+                        <button type="button" class="btn-sm btn-add edit-ship"
+                                data-id="<%= s.getId() %>"
+                                data-name="<%= HtmlUtil.escape(s.getShipName()) %>"
+                                data-seats="<%= s.getTotalSeats() %>"
+                                data-type="<%= HtmlUtil.escape(s.getShipType()) %>"
+                                data-description="<%= HtmlUtil.escape(s.getDescription()) %>">编辑</button>
+                        <form class="inline-form" method="post" action="ship"
+                              onsubmit="return confirm('确定删除该船舶？')">
+                            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="id" value="<%= s.getId() %>">
+                            <button class="btn-sm btn-del">删除</button>
+                        </form>
                     </td>
                 </tr>
             <% } %>
@@ -60,16 +72,18 @@
     </main>
 </div>
 <script>
-    function edit(id,name,seats,type,desc){
-        document.getElementById('action').value='edit';
-        document.getElementById('id').value=id;
-        document.getElementById('shipName').value=name;
-        document.getElementById('totalSeats').value=seats;
-        document.getElementById('shipType').value=type;
-        document.getElementById('description').value=desc;
-        document.getElementById('submitBtn').innerText='保存修改';
-        window.scrollTo(0,0);
-    }
+    document.querySelectorAll('.edit-ship').forEach(function (button) {
+        button.addEventListener('click', function () {
+            document.getElementById('action').value = 'edit';
+            document.getElementById('id').value = button.dataset.id;
+            document.getElementById('shipName').value = button.dataset.name;
+            document.getElementById('totalSeats').value = button.dataset.seats;
+            document.getElementById('shipType').value = button.dataset.type;
+            document.getElementById('description').value = button.dataset.description;
+            document.getElementById('submitBtn').innerText = '保存修改';
+            window.scrollTo(0, 0);
+        });
+    });
 </script>
 </body>
 </html>

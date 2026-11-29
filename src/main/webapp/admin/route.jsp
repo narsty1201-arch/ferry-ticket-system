@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Route,java.util.List" %>
+<%@ page import="com.ferry.entity.Route,com.ferry.util.HtmlUtil,java.util.List" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     List<Route> list = (List<Route>) request.getAttribute("list");
@@ -21,9 +21,10 @@
     <main class="admin-main">
         <div class="page-kicker"><span class="ico ico-route ico-sm"></span>基础资料</div>
         <h2>航线管理</h2>
-        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= msg %></p><% } %>
+        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= HtmlUtil.escape(msg) %></p><% } %>
 
         <form method="post" action="route">
+            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
             <input type="hidden" name="action" id="action" value="add">
             <input type="hidden" name="id" id="id" value="">
             <div class="form-row">
@@ -41,15 +42,33 @@
             <% for (Route r : list) { %>
                 <tr>
                     <td><%= r.getId() %></td>
-                    <td><%= r.getRouteName() %></td>
-                    <td><%= r.getStartPort() %></td>
-                    <td><%= r.getEndPort() %></td>
+                    <td><%= HtmlUtil.escape(r.getRouteName()) %></td>
+                    <td><%= HtmlUtil.escape(r.getStartPort()) %></td>
+                    <td><%= HtmlUtil.escape(r.getEndPort()) %></td>
                     <td><%= r.getDurationMin() %></td>
                     <td><%= "active".equals(r.getStatus()) ? "启用" : "停开" %></td>
                     <td>
-                        <button class="btn-sm btn-add" onclick="edit(<%= r.getId() %>,'<%= r.getRouteName() %>','<%= r.getStartPort() %>','<%= r.getEndPort() %>',<%= r.getDurationMin() %>,'<%= r.getDescription()==null?"":r.getDescription() %>')">编辑</button>
-                        <a href="route?action=status&id=<%= r.getId() %>&to=<%= r.getStatus() %>"><button class="btn-sm btn-toggle"><%= "active".equals(r.getStatus()) ? "停开" : "启用" %></button></a>
-                        <a href="route?action=delete&id=<%= r.getId() %>" onclick="return confirm('确定删除该航线？')"><button class="btn-sm btn-del">删除</button></a>
+                        <button type="button" class="btn-sm btn-add edit-route"
+                                data-id="<%= r.getId() %>"
+                                data-name="<%= HtmlUtil.escape(r.getRouteName()) %>"
+                                data-start="<%= HtmlUtil.escape(r.getStartPort()) %>"
+                                data-end="<%= HtmlUtil.escape(r.getEndPort()) %>"
+                                data-duration="<%= r.getDurationMin() %>"
+                                data-description="<%= HtmlUtil.escape(r.getDescription()) %>">编辑</button>
+                        <form class="inline-form" method="post" action="route">
+                            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                            <input type="hidden" name="action" value="status">
+                            <input type="hidden" name="id" value="<%= r.getId() %>">
+                            <input type="hidden" name="to" value="<%= HtmlUtil.escape(r.getStatus()) %>">
+                            <button class="btn-sm btn-toggle"><%= "active".equals(r.getStatus()) ? "停开" : "启用" %></button>
+                        </form>
+                        <form class="inline-form" method="post" action="route"
+                              onsubmit="return confirm('确定删除该航线？')">
+                            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="id" value="<%= r.getId() %>">
+                            <button class="btn-sm btn-del">删除</button>
+                        </form>
                     </td>
                 </tr>
             <% } %>
@@ -58,17 +77,19 @@
     </main>
 </div>
 <script>
-    function edit(id,name,sp,ep,dur,desc){
-        document.getElementById('action').value='edit';
-        document.getElementById('id').value=id;
-        document.getElementById('routeName').value=name;
-        document.getElementById('startPort').value=sp;
-        document.getElementById('endPort').value=ep;
-        document.getElementById('durationMin').value=dur;
-        document.getElementById('description').value=desc;
-        document.getElementById('submitBtn').innerText='保存修改';
-        window.scrollTo(0,0);
-    }
+    document.querySelectorAll('.edit-route').forEach(function (button) {
+        button.addEventListener('click', function () {
+            document.getElementById('action').value = 'edit';
+            document.getElementById('id').value = button.dataset.id;
+            document.getElementById('routeName').value = button.dataset.name;
+            document.getElementById('startPort').value = button.dataset.start;
+            document.getElementById('endPort').value = button.dataset.end;
+            document.getElementById('durationMin').value = button.dataset.duration;
+            document.getElementById('description').value = button.dataset.description;
+            document.getElementById('submitBtn').innerText = '保存修改';
+            window.scrollTo(0, 0);
+        });
+    });
 </script>
 </body>
 </html>

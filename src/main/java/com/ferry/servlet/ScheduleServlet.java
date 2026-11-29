@@ -32,32 +32,7 @@ public class ScheduleServlet extends HttpServlet {
             throws ServletException, IOException {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
-        String action = req.getParameter("action");
-        if (action == null) action = "list";
-
-        try {
-            if ("cancel".equals(action)) {
-                int id = parseInt(req.getParameter("id"));
-                String err = dao.cancelSchedule(id);
-                String msg = err == null
-                        ? "班次已取消，相关订单已自动全额退票"
-                        : "取消失败：" + err;
-                resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc(msg));
-                return;
-            }
-            if ("status".equals(action)) {
-                int id = parseInt(req.getParameter("id"));
-                String to = req.getParameter("to");
-                String err = dao.updateStatus(id, to);
-                String msg = err == null ? "班次状态已改为「" + to + "」" : err;
-                resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc(msg));
-                return;
-            }
-            loadListPage(req, resp, req.getParameter("msg"));
-        } catch (SQLException e) {
-            e.printStackTrace();
-            loadListPage(req, resp, "操作失败：" + e.getMessage());
-        }
+        loadListPage(req, resp, req.getParameter("msg"));
     }
 
     @Override
@@ -66,6 +41,27 @@ public class ScheduleServlet extends HttpServlet {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
         String action = req.getParameter("action");
+        if ("cancel".equals(action) || "status".equals(action)) {
+            int id = parseInt(req.getParameter("id"));
+            String err;
+            String msg;
+            try {
+                if ("cancel".equals(action)) {
+                    err = dao.cancelSchedule(id);
+                    msg = err == null ? "班次已取消，相关订单已自动全额退票" : "取消失败：" + err;
+                } else {
+                    String to = req.getParameter("to");
+                    err = dao.updateStatus(id, to);
+                    msg = err == null ? "班次状态已改为「" + to + "」" : err;
+                }
+            } catch (SQLException e) {
+                e.printStackTrace();
+                msg = "操作失败：" + e.getMessage();
+            }
+            resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc(msg));
+            return;
+        }
+
         String idStr = req.getParameter("id");
 
         Schedule s = new Schedule();

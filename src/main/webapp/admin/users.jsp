@@ -64,6 +64,7 @@
             <p class="msg err"><%= h(formError) %></p>
             <% } %>
             <form method="post" action="${pageContext.request.contextPath}/admin/users">
+                <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                 <input type="hidden" name="action" value="<%= editing ? "update" : "create" %>">
                 <% if (editing) { %><input type="hidden" name="id" value="<%= formUser.getId() %>"><% } %>
                 <div class="form-row">
@@ -165,6 +166,7 @@
                            href="${pageContext.request.contextPath}/admin/users?action=edit&id=<%= u.getId() %>">编辑</a>
                         <% if (current.getId() != u.getId()) { %>
                         <form method="post" action="${pageContext.request.contextPath}/admin/users" style="display:inline">
+                            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                             <input type="hidden" name="action" value="status">
                             <input type="hidden" name="id" value="<%= u.getId() %>">
                             <input type="hidden" name="to" value="<%= "normal".equals(u.getStatus()) ? "disabled" : "normal" %>">

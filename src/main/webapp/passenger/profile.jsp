@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.User,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.User,com.ferry.util.HtmlUtil,java.text.SimpleDateFormat" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     User p = (User) request.getAttribute("profile");
@@ -40,19 +40,19 @@
     <div class="phone-head"><span class="ico ico-user"></span>个人中心</div>
     <div class="phone-body">
         <% if (msg != null && !msg.isEmpty()) { %>
-        <div class="msg ok"><span class="ico ico-check-circle ico-sm"></span><span><%= msg %></span></div>
+        <div class="msg ok"><span class="ico ico-check-circle ico-sm"></span><span><%= HtmlUtil.escape(msg) %></span></div>
         <% } %>
 
         <section class="profile-hero" aria-label="身份信息">
             <div class="profile-identity">
-                <div class="profile-avatar"><%= avatarText %></div>
+                <div class="profile-avatar"><%= HtmlUtil.escape(avatarText) %></div>
                 <div class="profile-identity-text">
                     <div class="profile-name-line">
-                        <h2><%= displayName %></h2>
+                        <h2><%= HtmlUtil.escape(displayName) %></h2>
                         <span class="profile-role"><%= roleLabel %></span>
                     </div>
-                    <div class="profile-sub">登录账号：<%= p.getUsername() %></div>
-                    <div class="profile-sub">注册时间：<%= createdDate %></div>
+                    <div class="profile-sub">登录账号：<%= HtmlUtil.escape(p.getUsername()) %></div>
+                    <div class="profile-sub">注册时间：<%= HtmlUtil.escape(createdDate) %></div>
                 </div>
             </div>
             <div class="profile-quick">
@@ -76,17 +76,17 @@
             <div class="profile-info-row">
                 <span class="profile-info-icon"><span class="ico ico-phone"></span></span>
                 <span class="profile-info-label">手机号</span>
-                <span class="profile-info-value"><%= maskedPhone %></span>
+                <span class="profile-info-value"><%= HtmlUtil.escape(maskedPhone) %></span>
             </div>
             <div class="profile-info-row">
                 <span class="profile-info-icon"><span class="ico ico-id"></span></span>
                 <span class="profile-info-label">身份证</span>
-                <span class="profile-info-value"><%= maskedId %></span>
+                <span class="profile-info-value"><%= HtmlUtil.escape(maskedId) %></span>
             </div>
             <div class="profile-info-row">
                 <span class="profile-info-icon"><span class="ico ico-calendar"></span></span>
                 <span class="profile-info-label">注册时间</span>
-                <span class="profile-info-value"><%= createdDate %></span>
+                <span class="profile-info-value"><%= HtmlUtil.escape(createdDate) %></span>
             </div>
         </section>
 
@@ -98,10 +98,11 @@
             </button>
             <div class="profile-fold" id="infoFold" hidden>
                 <form method="post" action="<%= ctx %>/passenger/profile">
+                    <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                     <input type="hidden" name="action" value="info">
-                    <div class="form-line"><label>姓名</label><input name="realName" value="<%= p.getRealName() == null ? "" : p.getRealName() %>" required></div>
-                    <div class="form-line"><label>手机号</label><input name="phone" value="<%= p.getPhone() == null ? "" : p.getPhone() %>" maxlength="11" required></div>
-                    <div class="form-line"><label>身份证号（选填）</label><input name="idCard" value="<%= p.getIdCard() == null ? "" : p.getIdCard() %>" maxlength="18"></div>
+                    <div class="form-line"><label>姓名</label><input name="realName" value="<%= HtmlUtil.escape(p.getRealName()) %>" required></div>
+                    <div class="form-line"><label>手机号</label><input name="phone" value="<%= HtmlUtil.escape(p.getPhone()) %>" maxlength="11" required></div>
+                    <div class="form-line"><label>身份证号（选填）</label><input name="idCard" value="<%= HtmlUtil.escape(p.getIdCard()) %>" maxlength="18"></div>
                     <button type="submit" class="btn btn-block">保存资料</button>
                 </form>
             </div>
@@ -115,6 +116,7 @@
             </button>
             <div class="profile-fold" id="passwordFold" hidden>
                 <form method="post" action="<%= ctx %>/passenger/profile" onsubmit="return checkPwd()">
+                    <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                     <input type="hidden" name="action" value="password">
                     <div class="form-line"><label>原密码</label><input type="password" name="oldPassword" required></div>
                     <div class="form-line"><label>新密码（至少6位）</label><input type="password" name="newPassword" id="newPassword" required></div>
@@ -124,9 +126,10 @@
             </div>
         </section>
 
-        <a class="big-btn danger profile-logout" href="<%= ctx %>/logout">
-            退出登录
-        </a>
+        <form class="profile-logout-form" method="post" action="<%= ctx %>/logout">
+            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+            <button type="submit" class="big-btn danger profile-logout">退出登录</button>
+        </form>
     </div>
     <%@ include file="/WEB-INF/includes/passenger-tabbar.jspf" %>
 </div>

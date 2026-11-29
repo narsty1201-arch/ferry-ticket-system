@@ -1,4 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.ferry.util.HtmlUtil" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     String msg = request.getParameter("msg");
@@ -23,10 +24,11 @@
             <h3><span class="ico ico-ticket"></span>扫描或输入订单号检票</h3>
             <p class="muted">输入订单号检完整单；也可以填写船票 ID 只检其中一张。检票窗口为发船前 60 分钟至发船后 10 分钟。</p>
             <% if (msg != null && !msg.isEmpty()) { %>
-                <div class="msg <%= msg.startsWith("检票失败") ? "err" : "ok" %>"><span class="ico ico-info ico-sm"></span><span><%= msg %></span></div>
+                <div class="msg <%= msg.startsWith("检票失败") ? "err" : "ok" %>"><span class="ico ico-info ico-sm"></span><span><%= HtmlUtil.escape(msg) %></span></div>
             <% } %>
             <form method="post" action="${pageContext.request.contextPath}/seller/checkin" id="checkinForm">
-                <input type="text" name="orderNo" placeholder="请输入订单号" value="<%= orderNo == null ? "" : orderNo %>" autofocus>
+                <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                <input type="text" name="orderNo" placeholder="请输入订单号" value="<%= HtmlUtil.escape(orderNo) %>" autofocus>
                 <input type="number" name="ticketId" min="1" placeholder="船票ID（可选）" style="margin-top:8px;width:100%">
                 <button class="btn-primary"><span class="ico ico-check"></span>确认检票（Enter）</button>
             </form>

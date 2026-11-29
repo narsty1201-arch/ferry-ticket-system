@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="java.util.List,java.util.Map" %>
+<%@ page import="com.ferry.util.HtmlUtil,java.util.List,java.util.Map" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     @SuppressWarnings("unchecked")
@@ -24,19 +24,19 @@
             <div class="body">
                 <% if (!details.isEmpty()) {
                     Map<String,Object> first = details.get(0); %>
-                <div class="row"><span>订单号</span><span><%= first.get("order_no") %></span></div>
-                <div class="row"><span>航线</span><span><%= first.get("start_port") %> → <%= first.get("end_port") %></span></div>
-                <div class="row"><span>班次</span><span><%= first.get("route_name") %> <%= first.get("depart_time") %></span></div>
+                <div class="row"><span>订单号</span><span><%= HtmlUtil.escape(first.get("order_no")) %></span></div>
+                <div class="row"><span>航线</span><span><%= HtmlUtil.escape(first.get("start_port")) %> → <%= HtmlUtil.escape(first.get("end_port")) %></span></div>
+                <div class="row"><span>班次</span><span><%= HtmlUtil.escape(first.get("route_name")) %> <%= HtmlUtil.escape(first.get("depart_time")) %></span></div>
                 <% } %>
                 <div class="ticket-check-list">
                     <% for (Map<String,Object> d : details) { %>
                     <div class="ticket-check-item">
-                        <div class="row"><span>乘客</span><span><%= d.get("passenger_name") %></span></div>
-                        <div class="row"><span>身份证</span><span><%= d.get("id_card") %></span></div>
-                        <div class="row"><span>座位</span><span><%= d.get("seat_no") %></span></div>
-                        <div class="row"><span>票状态</span><span><%= d.get("ticket_status") %></span></div>
-                        <div class="row"><span>检票时间</span><span><%= d.get("check_time") %></span></div>
-                        <div class="row"><span>检票员</span><span><%= d.get("seller_name") %></span></div>
+                        <div class="row"><span>乘客</span><span><%= HtmlUtil.escape(d.get("passenger_name")) %></span></div>
+                        <div class="row"><span>身份证</span><span><%= HtmlUtil.escape(d.get("id_card")) %></span></div>
+                        <div class="row"><span>座位</span><span><%= HtmlUtil.escape(d.get("seat_no")) %></span></div>
+                        <div class="row"><span>票状态</span><span><%= HtmlUtil.escape(d.get("ticket_status")) %></span></div>
+                        <div class="row"><span>检票时间</span><span><%= HtmlUtil.escape(d.get("check_time")) %></span></div>
+                        <div class="row"><span>检票员</span><span><%= HtmlUtil.escape(d.get("seller_name")) %></span></div>
                     </div>
                     <% } %>
                 </div>

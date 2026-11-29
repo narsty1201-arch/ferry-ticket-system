@@ -1,5 +1,10 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,java.util.List,java.util.Map,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,java.util.List,java.util.Map,java.text.SimpleDateFormat" %>
+<%!
+    private static String h(Object value) {
+        return HtmlUtil.escape(value);
+    }
+%>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
     @SuppressWarnings("unchecked")
@@ -33,7 +38,7 @@
     <main class="desk-main">
         <div class="page-kicker"><span class="ico ico-orders ico-sm"></span>销售订单</div>
         <h2>我经办的订单 <span class="muted" style="font-size:14px">共 <%= orders.size() %> 条</span></h2>
-        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= msg %></p><% } %>
+        <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= h(msg) %></p><% } %>
         <% if (orders.isEmpty()) { %><div class="card muted">暂无订单，先去<a href="<%= ctx %>/seller/sell">售票台</a>代客购票吧。</div><% } %>
 
         <% for (Order o : orders) {
@@ -44,34 +49,34 @@
             String lockText = String.format("%02d:%02d", lockRemain / 60, lockRemain % 60);
         %>
         <div class="order">
-            <div class="no">订单号 <%= o.getOrderNo() %> <span class="st <%= cls %>"><%= st %></span></div>
+            <div class="no">订单号 <%= h(o.getOrderNo()) %> <span class="st <%= cls %>"><%= h(st) %></span></div>
             <% List<String> infos = changeInfos.get(o.getId());
                if (infos != null && !infos.isEmpty()) { %>
             <div class="note warn">
                 <b><span class="ico ico-refresh ico-sm"></span>已改签 <%= infos.size() %> 次</b>
-                <% for (String info : infos) { %><div style="margin-top:3px"><%= info %></div><% } %>
+                <% for (String info : infos) { %><div style="margin-top:3px"><%= h(info) %></div><% } %>
             </div>
             <% } %>
-            <div class="order-title"><b><%= o.getRouteName() %></b>　<%= o.getShipName() %>
-                <%= o.getDepartTime() == null ? "" : fmt.format(o.getDepartTime()) %>　座位 <%= o.getSeatNo() == null ? "-" : o.getSeatNo() %>　共 <%= o.getTicketCount() %> 张</div>
-            <div class="order-meta">乘船人 <%= o.getPassengerName() == null ? "-" : o.getPassengerName() %>　金额 <b class="price-strong">￥<%= o.getTotalAmount() %></b>
+            <div class="order-title"><b><%= h(o.getRouteName()) %></b>　<%= h(o.getShipName()) %>
+                <%= o.getDepartTime() == null ? "" : fmt.format(o.getDepartTime()) %>　座位 <%= o.getSeatNo() == null ? "-" : h(o.getSeatNo()) %>　共 <%= o.getTicketCount() %> 张</div>
+            <div class="order-meta">乘船人 <%= o.getPassengerName() == null ? "-" : h(o.getPassengerName()) %>　金额 <b class="price-strong">￥<%= h(o.getTotalAmount()) %></b>
                 <% if (o.getRefundAmount() != null) { %>　实退 <b class="price-ok">￥<%= o.getRefundAmount() %></b><% } %></div>
             <% if (o.getTicketCount() > 0) { %>
             <div class="ticket-lines">
                 <% for (Ticket t : o.getTickets()) { %>
-                <div><span class="muted"><%= t.getSeatNo() == null ? "-" : t.getSeatNo() %> 座</span>
-                    <%= t.getPassengerName() == null ? "-" : t.getPassengerName() %>
-                    <span class="muted">（<%= t.getStatus() %>）</span></div>
+                <div><span class="muted"><%= t.getSeatNo() == null ? "-" : h(t.getSeatNo()) %> 座</span>
+                    <%= t.getPassengerName() == null ? "-" : h(t.getPassengerName()) %>
+                    <span class="muted">（<%= h(t.getStatus()) %>）</span></div>
                 <% } %>
             </div>
             <% } %>
-            <% if (o.getRefundReason() != null) { %><div class="muted">退款原因：<%= o.getRefundReason() %></div><% } %>
+            <% if (o.getRefundReason() != null) { %><div class="muted">退款原因：<%= h(o.getRefundReason()) %></div><% } %>
             <% if (o.getRefundEta() != null) { %><div class="muted">预计到账：<b style="color:#0891b2"><%= new java.text.SimpleDateFormat("yyyy-MM-dd").format(o.getRefundEta()) %> 前</b>（3个工作日）</div><% } %>
             <% List<String> logs = paymentLogs.get(o.getId());
                if (logs != null && !logs.isEmpty()) { %>
             <div class="note">
                 <b><span class="ico ico-money ico-sm"></span>资金流水</b>
-                <% for (String log : logs) { %><div style="margin-top:3px"><%= log %></div><% } %>
+                <% for (String log : logs) { %><div style="margin-top:3px"><%= h(log) %></div><% } %>
             </div>
             <% } %>
 
@@ -84,11 +89,13 @@
                 <div class="pay-actions">
                     <form method="post" action="<%= ctx %>/book"
                           onsubmit="return confirm('取消后座位立即释放，确定取消订单吗？')">
+                        <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                         <input type="hidden" name="action" value="cancel">
                         <input type="hidden" name="orderId" value="<%= o.getId() %>">
                         <button class="op-cancel">取消订单</button>
                     </form>
                     <form method="post" action="<%= ctx %>/book">
+                        <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                         <input type="hidden" name="action" value="pay">
                         <input type="hidden" name="orderId" value="<%= o.getId() %>">
                         <button class="op-pay">立即支付</button>
@@ -99,6 +106,7 @@
             <% if ("已支付".equals(st) || "已检票".equals(st)) { %>
             <div class="ops">
                 <form method="post" action="<%= ctx %>/book" style="display:inline" onsubmit="return confirm('确定退票？将按规则扣手续费')">
+                    <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                     <input type="hidden" name="action" value="refund"><input type="hidden" name="orderId" value="<%= o.getId() %>">
                     <input type="text" name="reason" placeholder="退票原因" size="8">
                     <button class="op-refund">退票</button>
@@ -123,10 +131,11 @@
             %>
             <% if (!validChanges.isEmpty()) { %>
                 <form method="post" action="<%= ctx %>/book" class="change-form" onsubmit="return confirm('确定改签？')">
+                    <%@ include file="/WEB-INF/includes/csrf.jspf" %>
                     <input type="hidden" name="action" value="change"><input type="hidden" name="orderId" value="<%= o.getId() %>">
                     <select name="changeTarget">
                         <% for (String opt : validChanges) { String[] parts = opt.split("\\|", 4); %>
-                        <option value="<%= parts[0] %>|<%= parts[1] %>"><%= parts[3] %></option>
+                        <option value="<%= h(parts[0]) %>|<%= h(parts[1]) %>"><%= h(parts[3]) %></option>
                         <% } %>
                     </select>
                     <input type="text" name="reason" placeholder="改签原因(选填)" size="10">

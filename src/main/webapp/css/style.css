@@ -259,6 +259,14 @@ button, input, select, textarea { font-family: inherit; }
     font-size: 13px;
     white-space: nowrap;
 }
+.logout-form { display: inline; margin: 0; }
+button.app-logout {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+}
 .app-logout:hover,
 .logout:hover { color: #fff; }
 
@@ -854,6 +862,9 @@ body.mobile { background: #eef2f8; }
 }
 .mobile .big-btn.danger:hover { background: #fff7f7; }
 .phone-body > a.profile-logout { margin: 18px 0 8px; }
+.profile-logout-form { margin: 18px 0 8px; }
+.profile-logout-form .profile-logout { width: 100%; border: 0; font: inherit; cursor: pointer; }
+.inline-form { display: inline; margin: 0; }
 
 .mobile .order > form,
 .change-form {

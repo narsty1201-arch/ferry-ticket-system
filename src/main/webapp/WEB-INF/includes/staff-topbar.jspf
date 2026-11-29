@@ -15,7 +15,10 @@
         <span class="brand-page"><%= __staffTitle %></span>
     </a>
     <div class="app-user">
-        <span class="user-chip"><span class="ico ico-user" aria-hidden="true"></span><%= __staffAdmin ? "管理员" : "售票员" %>：${sessionScope.userName}</span>
-        <a class="app-logout" href="<%= __staffCtx %>/logout"><span class="ico ico-logout" aria-hidden="true"></span>退出</a>
+        <span class="user-chip"><span class="ico ico-user" aria-hidden="true"></span><%= __staffAdmin ? "管理员" : "售票员" %>：<%= com.ferry.util.HtmlUtil.escape(session.getAttribute("userName")) %></span>
+        <form class="logout-form" method="post" action="<%= __staffCtx %>/logout">
+            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+            <button type="submit" class="app-logout"><span class="ico ico-logout" aria-hidden="true"></span>退出</button>
+        </form>
     </div>
 </header>

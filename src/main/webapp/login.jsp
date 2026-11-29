@@ -1,4 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.ferry.util.HtmlUtil" %>
 <%
     String error = (String) request.getAttribute("error");
     String username = (String) request.getAttribute("username");
@@ -19,9 +20,10 @@
     <h1>轮渡码头客运管理系统</h1>
     <p class="subtitle">登录后进入对应的工作台</p>
     <% if (registered) { %><div class="msg ok"><span class="ico ico-check-circle ico-sm"></span><span>注册成功，请登录</span></div><% } %>
-    <% if (error != null) { %><div class="msg err"><%= error %></div><% } %>
+    <% if (error != null) { %><div class="msg err"><%= HtmlUtil.escape(error) %></div><% } %>
     <form action="${pageContext.request.contextPath}/login" method="post">
-        <label>用户名<input type="text" name="username" value="<%= username %>" required autofocus></label>
+        <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+        <label>用户名<input type="text" name="username" value="<%= HtmlUtil.escape(username) %>" required autofocus></label>
         <label>密码<input type="password" name="password" required></label>
         <button type="submit" class="btn-primary btn-block">登 录</button>
     </form>

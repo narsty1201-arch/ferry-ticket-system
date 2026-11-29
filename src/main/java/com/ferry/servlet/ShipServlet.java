@@ -23,31 +23,9 @@ public class ShipServlet extends HttpServlet {
             throws ServletException, IOException {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
-        String action = req.getParameter("action");
-        if (action == null) action = "list";
-
-        try {
-            if ("delete".equals(action)) {
-                int id = parseInt(req.getParameter("id"));
-                int used = dao.usedBySchedules(id);
-                if (used > 0) {
-                    resp.sendRedirect(req.getContextPath() + "/admin/ship?msg="
-                            + enc("该船舶仍有 " + used + " 个在用班次，不能删除"));
-                } else {
-                    dao.logicDelete(id);
-                    resp.sendRedirect(req.getContextPath() + "/admin/ship?msg=" + enc("船舶已删除（逻辑删除）"));
-                }
-                return;
-            }
-            req.setAttribute("list", dao.findAll());
-            req.setAttribute("msg", req.getParameter("msg"));
-            req.getRequestDispatcher("/admin/ship.jsp").forward(req, resp);
-        } catch (SQLException e) {
-            e.printStackTrace();
-            req.setAttribute("list", dao.findAll());
-            req.setAttribute("msg", "操作失败：" + e.getMessage());
-            req.getRequestDispatcher("/admin/ship.jsp").forward(req, resp);
-        }
+        req.setAttribute("list", dao.findAll());
+        req.setAttribute("msg", req.getParameter("msg"));
+        req.getRequestDispatcher("/admin/ship.jsp").forward(req, resp);
     }
 
     @Override
@@ -56,6 +34,26 @@ public class ShipServlet extends HttpServlet {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
         String action = req.getParameter("action");
+        if ("delete".equals(action)) {
+            try {
+                int id = parseInt(req.getParameter("id"));
+                int used = dao.usedBySchedules(id);
+                if (used > 0) {
+                    resp.sendRedirect(req.getContextPath() + "/admin/ship?msg="
+                            + enc("该船舶仍有 " + used + " 个在用班次，不能删除"));
+                } else {
+                    dao.logicDelete(id);
+                    resp.sendRedirect(req.getContextPath() + "/admin/ship?msg="
+                            + enc("船舶已删除（逻辑删除）"));
+                }
+            } catch (SQLException e) {
+                e.printStackTrace();
+                resp.sendRedirect(req.getContextPath() + "/admin/ship?msg="
+                        + enc("操作失败：" + e.getMessage()));
+            }
+            return;
+        }
+
         Ship s = new Ship();
         String idStr = req.getParameter("id");
         if (idStr != null && !idStr.trim().isEmpty()) s.setId(parseInt(idStr));
