@@ -3,6 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.ShipDAO;
 import com.ferry.entity.Ship;
 import com.ferry.entity.User;
+import com.ferry.util.DbErrorUtil;
 import com.ferry.util.ParamUtil;
 
 import javax.servlet.ServletException;
@@ -50,7 +51,7 @@ public class ShipServlet extends HttpServlet {
             } catch (SQLException e) {
                 e.printStackTrace();
                 resp.sendRedirect(req.getContextPath() + "/admin/ship?msg="
-                        + enc("操作失败：" + e.getMessage()));
+                        + enc(DbErrorUtil.message(e, "操作失败，请稍后重试")));
             }
             return;
         }
@@ -74,8 +75,9 @@ public class ShipServlet extends HttpServlet {
             }
         } catch (SQLException e) {
             e.printStackTrace();
-            String tip = e.getMessage() != null && e.getMessage().contains("UQ_ship")
-                    ? "船名不能重复" : "保存失败：" + e.getMessage();
+            String tip = DbErrorUtil.violatesUnique(e, "UQ_ship")
+                    ? "船名不能重复"
+                    : DbErrorUtil.message(e, "保存失败，请稍后重试");
             resp.sendRedirect(req.getContextPath() + "/admin/ship?msg=" + enc(tip));
         }
     }

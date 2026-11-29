@@ -172,6 +172,8 @@ public class ScheduleDAOTest {
 
         Schedule replacement = schedule(setupDepart, 5);
         assertEquals(1, dao.insertBatchWithSeats(Collections.singletonList(replacement)));
+        assertEquals("已取消的历史班次仍应阻止删除航线",
+                2, new RouteDAO().usedBySchedules(routeId));
 
         assertEquals(1, queryInt("SELECT COUNT(*) FROM schedule "
                 + "WHERE ship_id=? AND is_deleted=0 AND depart_time="

@@ -3,6 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.RouteDAO;
 import com.ferry.entity.Route;
 import com.ferry.entity.User;
+import com.ferry.util.DbErrorUtil;
 import com.ferry.util.ParamUtil;
 
 import javax.servlet.ServletException;
@@ -59,7 +60,7 @@ public class RouteServlet extends HttpServlet {
         } catch (SQLException e) {
             e.printStackTrace();
             resp.sendRedirect(req.getContextPath() + "/admin/route?msg="
-                    + enc("操作失败：" + e.getMessage()));
+                    + enc(DbErrorUtil.message(e, "操作失败，请稍后重试")));
             return;
         }
 
@@ -81,8 +82,9 @@ public class RouteServlet extends HttpServlet {
             resp.sendRedirect(req.getContextPath() + "/admin/route?msg=" + enc("保存成功"));
         } catch (SQLException e) {
             e.printStackTrace();
-            String tip = e.getMessage() != null && e.getMessage().contains("UQ_route")
-                    ? "航线名称+出发港+到达港不能重复" : "保存失败：" + e.getMessage();
+            String tip = DbErrorUtil.violatesUnique(e, "UQ_route")
+                    ? "航线名称+出发港+到达港不能重复"
+                    : DbErrorUtil.message(e, "保存失败，请稍后重试");
             resp.sendRedirect(req.getContextPath() + "/admin/route?msg=" + enc(tip));
         }
     }

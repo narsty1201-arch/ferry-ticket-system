@@ -96,12 +96,9 @@ public class RouteDAO {
         }
     }
 
-    /**
-     * 某航线已被多少个未删除班次引用。
-     * 删除前校验失败必须抛出异常，不能返回 0，避免数据库异常时误删历史班次关联。
-     */
+    /** 某航线已被多少个班次引用（含已取消的历史班次）。 */
     public int usedBySchedules(int routeId) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM schedule WHERE route_id=? AND is_deleted=0";
+        String sql = "SELECT COUNT(*) FROM schedule WHERE route_id=?";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, routeId);

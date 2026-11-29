@@ -8,6 +8,7 @@ import com.ferry.entity.Schedule;
 import com.ferry.entity.Ship;
 import com.ferry.entity.User;
 import com.ferry.util.DateRange;
+import com.ferry.util.DbErrorUtil;
 import com.ferry.util.Page;
 
 import javax.servlet.ServletException;
@@ -74,7 +75,7 @@ public class ScheduleServlet extends HttpServlet {
                 }
             } catch (SQLException e) {
                 e.printStackTrace();
-                msg = "操作失败：" + e.getMessage();
+                msg = DbErrorUtil.message(e, "操作失败，请稍后重试");
             }
             resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc(msg));
             return;
@@ -130,7 +131,10 @@ public class ScheduleServlet extends HttpServlet {
             }
         } catch (SQLException e) {
             e.printStackTrace();
-            resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc("保存失败：" + e.getMessage()));
+            String tip = DbErrorUtil.violatesUnique(e, "UX_sched_ship_time_active")
+                    ? "该船舶在此发船时间已有班次，请刷新后重试"
+                    : DbErrorUtil.message(e, "保存失败，请稍后重试");
+            resp.sendRedirect(req.getContextPath() + "/admin/schedule?msg=" + enc(tip));
         }
     }
 
@@ -234,7 +238,10 @@ public class ScheduleServlet extends HttpServlet {
                     + (count * totalSeats) + " 个座位");
         } catch (SQLException e) {
             e.printStackTrace();
-            redirect(req, resp, "批量创建失败：" + e.getMessage());
+            String tip = DbErrorUtil.violatesUnique(e, "UX_sched_ship_time_active")
+                    ? "所选时间已有班次，请刷新后重试"
+                    : DbErrorUtil.message(e, "批量创建失败，请稍后重试");
+            redirect(req, resp, "批量创建失败：" + tip);
         }
     }
 
