@@ -96,7 +96,7 @@ GO
 CREATE TABLE dbo.[user] (
     id              INT IDENTITY(1,1) NOT NULL,
     username        VARCHAR(50)   NOT NULL,
-    password        VARCHAR(100)  NOT NULL,
+    password        VARCHAR(255)  NOT NULL,
     role            VARCHAR(20)   NOT NULL,
     real_name       NVARCHAR(50)  NOT NULL,
     phone           VARCHAR(11)   NOT NULL,

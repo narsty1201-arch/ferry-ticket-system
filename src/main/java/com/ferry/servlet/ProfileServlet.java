@@ -2,7 +2,7 @@ package com.ferry.servlet;
 
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
-import com.ferry.util.MD5Util;
+import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -65,10 +65,10 @@ public class ProfileServlet extends HttpServlet {
             String newPwd = req.getParameter("newPassword").trim();
             if (newPwd.length() < 6) {
                 msg = "新密码至少6位";
-            } else if (latest == null || !MD5Util.md5(oldPwd).equals(latest.getPassword())) {
+            } else if (latest == null || !PasswordUtil.verify(oldPwd, latest.getPassword())) {
                 msg = "原密码不正确";
             } else {
-                boolean ok = dao.updatePassword(u.getId(), MD5Util.md5(newPwd));
+                boolean ok = dao.updatePassword(u.getId(), PasswordUtil.hash(newPwd));
                 msg = ok ? "密码已修改，下次登录请用新密码" : "密码修改失败";
             }
         } else {

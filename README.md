@@ -15,6 +15,7 @@
 - 多票订单整单锁座、整单支付、整单取消/退票；`sold_seats` 按实际票数增减。
 - 多票订单暂不提供单票改签，需整单退票后重新购买，避免座位/差价拆分不一致。
 - 安全基线：所有写请求校验会话级 CSRF Token；登录成功后重建会话并轮换令牌；页面输出统一 HTML 转义；退出和后台状态变更只接受 POST。
+- 密码存储：新密码使用 PBKDF2-HMAC-SHA256（随机盐、12 万次迭代）；历史 MD5 账号在下次成功登录时自动升级，无需强制改密。
 
 ## 技术栈
 
@@ -40,6 +41,7 @@ db/
     2026-11-29_reporting_indexes.sql 报表日期/航线/检票业绩查询索引
     2026-11-29_user_admin_audit.sql 用户管理审计表
     2026-11-29_ticket_qr.sql 二维码票码回填与唯一索引
+    2026-11-29_password_pbkdf2.sql 密码字段扩容（配合 PBKDF2）
 src/main/java/com/ferry/
   dao/                       数据访问与事务
   entity/                    实体
@@ -75,6 +77,7 @@ db/migrations/2026-11-28_checkin_failure_log.sql
 db/migrations/2026-11-29_reporting_indexes.sql
 db/migrations/2026-11-29_user_admin_audit.sql
 db/migrations/2026-11-29_ticket_qr.sql
+db/migrations/2026-11-29_password_pbkdf2.sql
 ```
 
 第二个脚本会把 `order.passenger_id` 改为可空，并按票面身份证把历史代客订单
@@ -96,6 +99,9 @@ db/migrations/2026-11-29_ticket_qr.sql
 
 第七个脚本为历史船票回填随机二维码票码，并建立票码唯一索引，只影响
 `ticket.qr_code`，不改动订单和票面身份信息。旧二维码仍可检票，已打印的票不会失效。
+
+第八个脚本把 `user.password` 扩到 255 个字符，为 PBKDF2 摘要留足空间。
+旧 MD5 摘要不改写，登录成功时由应用自动升级。
 
 ## 2. 配置数据库连接
 

@@ -2,7 +2,7 @@ package com.ferry.servlet;
 
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
-import com.ferry.util.MD5Util;
+import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -11,7 +11,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
-/** 乘客自助注册：用户名唯一、手机号11位、身份证18位，密码MD5加密 */
+/** 乘客自助注册：用户名唯一、手机号11位、身份证18位，密码使用带盐 PBKDF2 保存 */
 @WebServlet("/register")
 public class RegisterServlet extends HttpServlet {
     private final UserDAO userDAO = new UserDAO();
@@ -37,7 +37,7 @@ public class RegisterServlet extends HttpServlet {
 
         User u = new User();
         u.setUsername(username);
-        u.setPassword(MD5Util.md5(password));
+        u.setPassword(PasswordUtil.hash(password));
         u.setRealName(realName);
         u.setPhone(phone);
         u.setIdCard(idCard);

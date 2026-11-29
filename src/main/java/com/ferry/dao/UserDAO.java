@@ -34,7 +34,7 @@ public class UserDAO {
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, u.getUsername());
-            ps.setString(2, u.getPassword());   // 调用方已 MD5 加密
+            ps.setString(2, u.getPassword());   // 调用方已生成带盐 PBKDF2 摘要
             ps.setString(3, u.getRealName());
             ps.setString(4, u.getPhone());
             ps.setString(5, normalizeIdCard(u.getIdCard()));
@@ -82,7 +82,7 @@ public class UserDAO {
 
     /**
      * 管理员编辑账号资料，可选同时重置密码。
-     * 用户名不可修改；密码只保存调用方传入的 MD5，不记录到审计日志。
+     * 用户名不可修改；密码只保存调用方传入的 PBKDF2 摘要，不记录到审计日志。
      */
     public boolean updateManaged(User u, String encodedPassword, int operatorId)
             throws SQLException {
@@ -393,7 +393,7 @@ public class UserDAO {
         }
     }
 
-    /** 修改密码（传入 MD5 后的值） */
+    /** 修改密码（传入 PasswordUtil 生成的摘要，登录时也会用它升级旧 MD5） */
     public boolean updatePassword(int id, String encodedPassword) {
         String sql = "UPDATE [user] SET password=? WHERE id=?";
         try (Connection conn = DBUtil.getConnection();

@@ -4,6 +4,7 @@ import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
 import com.ferry.util.IdentityUtil;
 import com.ferry.util.Page;
+import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -13,8 +14,6 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
@@ -86,7 +85,7 @@ public class AdminUserServlet extends HttpServlet {
             return;
         }
 
-        formUser.setPassword(hashPassword(password));
+        formUser.setPassword(PasswordUtil.hash(password));
         try {
             int id = dao.insertManaged(formUser, current.getId());
             redirect(req, resp, "账号 " + formUser.getUsername() + " 已创建（ID " + id + "）");
@@ -129,7 +128,7 @@ public class AdminUserServlet extends HttpServlet {
             return;
         }
 
-        String encodedPassword = password.isEmpty() ? null : hashPassword(password);
+        String encodedPassword = password.isEmpty() ? null : PasswordUtil.hash(password);
         try {
             boolean ok = dao.updateManaged(formUser, encodedPassword, current.getId());
             if (ok) {
@@ -248,18 +247,6 @@ public class AdminUserServlet extends HttpServlet {
 
     private boolean isDuplicate(SQLException e) {
         return e.getErrorCode() == 2601 || e.getErrorCode() == 2627;
-    }
-
-    private String hashPassword(String rawPassword) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("MD5");
-            byte[] hash = digest.digest(rawPassword.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(hash.length * 2);
-            for (byte b : hash) hex.append(String.format("%02x", b & 0xff));
-            return hex.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException("无法计算密码摘要", e);
-        }
     }
 
     private void refreshSession(HttpServletRequest req, int userId) {

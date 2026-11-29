@@ -3,7 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
 import com.ferry.util.CsrfUtil;
-import com.ferry.util.MD5Util;
+import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -34,7 +34,7 @@ public class LoginServlet extends HttpServlet {
             error = "账号已被禁用，请联系管理员";
         } else if (user.getLockUntil() != null && user.getLockUntil().after(new Date())) {
             error = "密码错误次数过多，账号已锁定10分钟";
-        } else if (!MD5Util.md5(password).equals(user.getPassword())) {
+        } else if (!PasswordUtil.verify(password, user.getPassword())) {
             userDAO.recordFail(username);
             error = "密码错误，剩余次数：" + Math.max(0, 5 - user.getFailCount() - 1);
         }
@@ -48,6 +48,13 @@ public class LoginServlet extends HttpServlet {
 
         // 登录成功：重建会话，防止会话固定，并轮换 CSRF 令牌
         userDAO.clearFail(username);
+        // 旧 MD5 摘要在用户成功登录后无感升级，避免强制全员改密。
+        if (PasswordUtil.needsUpgrade(user.getPassword())) {
+            String upgraded = PasswordUtil.hash(password);
+            if (userDAO.updatePassword(user.getId(), upgraded)) {
+                user.setPassword(upgraded);
+            }
+        }
         HttpSession old = req.getSession(false);
         if (old != null) old.invalidate();
         HttpSession session = req.getSession(true);

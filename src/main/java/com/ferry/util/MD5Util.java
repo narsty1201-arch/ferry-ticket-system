@@ -3,7 +3,10 @@ package com.ferry.util;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-/** 密码加密工具：需求要求密码不能明文存储，这里用 MD5（32位十六进制） */
+/**
+ * 历史密码摘要工具，仅用于校验旧账号的 32 位 MD5。
+ * 新密码请使用 {@link PasswordUtil} 的带盐 PBKDF2，不要再用 MD5 保存密码。
+ */
 public class MD5Util {
     public static String md5(String plain) {
         try {
