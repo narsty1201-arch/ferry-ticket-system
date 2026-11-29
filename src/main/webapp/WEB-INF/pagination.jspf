@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <%--
   公共分页片段。使用前需在当前 JSP 中定义：
     com.ferry.util.Page<?> pageData
