@@ -212,7 +212,7 @@ mvn test
 - `XlsxWriterTest`：多工作表、XML 转义、中文工作表名、导出时间与大批量逐行写入。
 - `CsrfUtilTest`：令牌生成、稳定性、轮换、参数/请求头校验。
 - `AuthFilterTest`：禁用账号与密码重置后的旧会话失效、管理员被降级后按新角色跳转。
-- `SecurityHeadersFilterTest`：安全响应头与 CSP 是否完整输出。
+- `SecurityHeadersFilterTest`：安全响应头、CSP、动态页禁止缓存与静态资源放行。
 - `ParamUtilTest`：缺失/空白表单参数统一转为空字符串，身份证大写规范化。
 - `PrivacyUtilTest`：身份证与手机号脱敏边界。
 - `DbErrorUtilTest`：业务校验提示保留、驱动异常隐藏与唯一约束识别。
@@ -282,6 +282,10 @@ mvn test
 - JSP 输出数据库中的姓名、航线、订单号、退款原因、备注和请求消息时统一转义；
   内联 JavaScript 不再直接拼接用户数据，而通过 `data-*` 属性读取并由 DOM API 写入。
 - 所有响应增加 `nosniff`、`SAMEORIGIN`、`Referrer-Policy` 和受限权限策略等安全头。
+- 动态页面统一 `Cache-Control: no-store`，避免浏览器后退或共享电脑残留订单/证件信息；
+  静态资源不禁止缓存。会话 Cookie 显式启用 `HttpOnly`，并只使用 Cookie 跟踪会话。
+- 增加 `Cross-Origin-Opener-Policy`、`Cross-Origin-Resource-Policy` 和
+  `X-Permitted-Cross-Domain-Policies`，限制跨站嵌入与跨域读取。
 - 增加 CSP，限制脚本、样式、图片和表单只使用同源资源；内联样式/脚本仅为兼容现有 JSP 而放行。
 - 乘客“我的船票”只展示当前账号名下已支付/已检票的船票，并显示服务端生成的
   标准二维码；售票员可用扫码枪读取，实际检票仍由服务端校验票码和票状态。
