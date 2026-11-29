@@ -3,6 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.CheckInDAO;
 import com.ferry.dao.TicketQrDAO;
 import com.ferry.entity.User;
+import com.ferry.util.DateRange;
 import com.ferry.util.Page;
 import com.ferry.util.QrPayload;
 
@@ -26,21 +27,47 @@ public class CheckInServlet extends HttpServlet {
             throws ServletException, IOException {
         req.setCharacterEncoding("UTF-8");
         if (!isSeller(req, resp)) return;
+        User user = (User) req.getSession().getAttribute("loginUser");
         String action = req.getParameter("action");
         String view = "/seller/checkin.jsp";
+        String keyword = trim(req.getParameter("keyword"));
+        String status = trim(req.getParameter("status"));
+        if (!"成功".equals(status) && !"失败".equals(status)) status = "all";
+        String startText = trim(req.getParameter("startDate"));
+        String endText = trim(req.getParameter("endDate"));
+        DateRange range = DateRange.parse(startText, endText);
+        String dateError = range.error();
+        if (range.hasError()) range = DateRange.all();
 
         if ("records".equals(action)) {
             int pageSize = 15;
-            int total = dao.countCheckIns();
+            Integer sellerId = "admin".equals(user.getRole()) ? null : user.getId();
+            int total = dao.countCheckIns(sellerId, keyword, status,
+                    range.startInclusive(), range.endExclusive());
             int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
             req.setAttribute("pageData", new Page<Map<String, Object>>(
-                    dao.listCheckIns(page, pageSize), page, pageSize, total));
-            req.setAttribute("pageUrl", "checkin?action=records&page=");
+                    dao.listCheckIns(sellerId, keyword, status, range.startInclusive(),
+                            range.endExclusive(), page, pageSize), page, pageSize, total));
+            req.setAttribute("pageUrl", "checkin?action=records&status=" + enc(status)
+                    + "&keyword=" + enc(keyword) + "&startDate=" + enc(startText)
+                    + "&endDate=" + enc(endText) + "&page=");
             view = "/seller/checkin_records.jsp";
         } else if ("stats".equals(action)) {
-            req.setAttribute("stats", dao.checkInStats());
+            int pageSize = 10;
+            int total = dao.countCheckInStats(keyword, range.startInclusive(), range.endExclusive());
+            int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
+            req.setAttribute("pageData", new Page<Map<String, Object>>(
+                    dao.listCheckInStats(keyword, range.startInclusive(), range.endExclusive(),
+                            page, pageSize), page, pageSize, total));
+            req.setAttribute("pageUrl", "checkin?action=stats&keyword=" + enc(keyword)
+                    + "&startDate=" + enc(startText) + "&endDate=" + enc(endText) + "&page=");
             view = "/seller/checkin_stats.jsp";
         }
+        req.setAttribute("keyword", keyword);
+        req.setAttribute("status", status);
+        req.setAttribute("startDate", startText);
+        req.setAttribute("endDate", endText);
+        req.setAttribute("dateError", dateError);
         req.getRequestDispatcher(view).forward(req, resp);
     }
 
@@ -117,5 +144,9 @@ public class CheckInServlet extends HttpServlet {
     private String enc(String s) {
         try { return java.net.URLEncoder.encode(s, "UTF-8"); }
         catch (Exception e) { return ""; }
+    }
+
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
     }
 }

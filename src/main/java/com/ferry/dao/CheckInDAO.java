@@ -1,6 +1,7 @@
 package com.ferry.dao;
 
 import com.ferry.util.DBUtil;
+import com.ferry.util.PrivacyUtil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -252,39 +253,124 @@ public class CheckInDAO {
         return list.isEmpty() ? new HashMap<String, Object>() : list.get(0);
     }
 
-    /** 检票记录总数（分页用） */
-    public int countCheckIns() {
-        String sql = "SELECT COUNT(*) FROM check_in";
+    /** 检票记录总数；sellerId 非空时只统计该售票员经办的记录。 */
+    public int countCheckIns(Integer sellerId, String keyword, String status,
+            Timestamp start, Timestamp end) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM check_in ci "
+              + "JOIN ticket t ON t.id=ci.ticket_id "
+              + "JOIN [order] o ON o.id=t.order_id "
+              + "JOIN schedule s ON s.id=o.schedule_id "
+              + "JOIN route r ON r.id=s.route_id "
+              + "LEFT JOIN [user] u ON u.id=ci.seller_id WHERE 1=1");
+        List<Object> params = new ArrayList<Object>();
+        appendCheckInFilter(sql, params, sellerId, keyword, status, start, end);
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            return rs.next() ? rs.getInt(1) : 0;
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
         } catch (SQLException e) {
             e.printStackTrace();
             return 0;
         }
     }
 
-    /** 检票记录分页列表 */
-    public List<Map<String, Object>> listCheckIns(int page, int pageSize) {
+    /** 检票记录分页列表；身份证在数据层统一脱敏。 */
+    public List<Map<String, Object>> listCheckIns(Integer sellerId, String keyword, String status,
+            Timestamp start, Timestamp end, int page, int pageSize) {
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
-        String sql = "SELECT ci.id, ci.check_time, o.order_no, t.passenger_name, t.id_card, "
-                   + "se.seat_no, r.route_name, CONVERT(varchar(16), s.depart_time, 120) AS depart_time, "
-                   + "u.real_name AS seller_name, ci.status "
-                   + "FROM check_in ci JOIN ticket t ON t.id=ci.ticket_id "
-                   + "JOIN [order] o ON o.id=t.order_id "
-                   + "JOIN schedule s ON s.id=o.schedule_id "
-                   + "JOIN route r ON r.id=s.route_id "
-                   + "LEFT JOIN seat se ON se.id=t.seat_id "
-                   + "LEFT JOIN [user] u ON u.id=ci.seller_id "
-                   + "ORDER BY ci.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        StringBuilder sql = new StringBuilder(
+                "SELECT ci.id, ci.check_time, o.order_no, t.passenger_name, t.id_card, "
+              + "se.seat_no, r.route_name, sh.ship_name, "
+              + "CONVERT(varchar(16), s.depart_time, 120) AS depart_time, "
+              + "u.real_name AS seller_name, ci.status, ci.fail_reason "
+              + "FROM check_in ci JOIN ticket t ON t.id=ci.ticket_id "
+              + "JOIN [order] o ON o.id=t.order_id "
+              + "JOIN schedule s ON s.id=o.schedule_id "
+              + "JOIN route r ON r.id=s.route_id "
+              + "LEFT JOIN ship sh ON sh.id=s.ship_id "
+              + "LEFT JOIN seat se ON se.id=t.seat_id "
+              + "LEFT JOIN [user] u ON u.id=ci.seller_id WHERE 1=1");
+        List<Object> params = new ArrayList<Object>();
+        appendCheckInFilter(sql, params, sellerId, keyword, status, start, end);
+        sql.append(" ORDER BY ci.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        params.add((page - 1) * pageSize);
+        params.add(pageSize);
+
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, (page - 1) * pageSize);
-            ps.setInt(2, pageSize);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
             try (ResultSet rs = ps.executeQuery()) {
                 String[] cols = {"id","check_time","order_no","passenger_name","id_card",
-                                 "seat_no","route_name","depart_time","seller_name","status"};
+                                 "seat_no","route_name","ship_name","depart_time","seller_name",
+                                 "status","fail_reason"};
+                while (rs.next()) {
+                    Map<String, Object> row = new HashMap<String, Object>();
+                    for (String c : cols) {
+                        Object v = rs.getString(c);
+                        row.put(c, v == null ? "" : v);
+                    }
+                    row.put("id_card", PrivacyUtil.maskIdCard(String.valueOf(row.get("id_card"))));
+                    list.add(row);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    /** 检票统计总数：按发船日期、航线/船舶关键字筛选。 */
+    public int countCheckInStats(String keyword, Timestamp start, Timestamp end) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM schedule s JOIN route r ON r.id=s.route_id "
+              + "LEFT JOIN ship sh ON sh.id=s.ship_id WHERE s.is_deleted=0");
+        List<Object> params = new ArrayList<Object>();
+        appendStatsFilter(sql, params, keyword, start, end);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 检票统计分页：各班次售出、已检票与检票率。 */
+    public List<Map<String, Object>> listCheckInStats(String keyword, Timestamp start,
+            Timestamp end, int page, int pageSize) {
+        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT s.id AS schedule_id, r.route_name, sh.ship_name, "
+              + "CONVERT(varchar(16), s.depart_time, 120) AS depart_time, "
+              + "s.sold_seats AS sold, "
+              + "COUNT(DISTINCT CASE WHEN ci.status=N'成功' THEN ci.ticket_id END) AS checked, "
+              + "CASE WHEN s.sold_seats>0 THEN "
+              + "CAST(COUNT(DISTINCT CASE WHEN ci.status=N'成功' THEN ci.ticket_id END)"
+              + "*100.0/s.sold_seats AS DECIMAL(5,1)) ELSE 0 END AS rate "
+              + "FROM schedule s JOIN route r ON r.id=s.route_id "
+              + "LEFT JOIN ship sh ON sh.id=s.ship_id "
+              + "LEFT JOIN ticket t ON t.schedule_id=s.id "
+              + "LEFT JOIN check_in ci ON ci.ticket_id=t.id AND ci.status=N'成功' "
+              + "WHERE s.is_deleted=0");
+        List<Object> params = new ArrayList<Object>();
+        appendStatsFilter(sql, params, keyword, start, end);
+        sql.append(" GROUP BY s.id, r.route_name, sh.ship_name, s.depart_time, s.sold_seats")
+           .append(" ORDER BY s.depart_time DESC, s.id DESC")
+           .append(" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        params.add((page - 1) * pageSize);
+        params.add(pageSize);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                String[] cols = {"schedule_id","route_name","ship_name","depart_time",
+                                 "sold","checked","rate"};
                 while (rs.next()) {
                     Map<String, Object> row = new HashMap<String, Object>();
                     for (String c : cols) {
@@ -300,37 +386,62 @@ public class CheckInDAO {
         return list;
     }
 
-    /** 检票统计：各班次应检/已检/上座率 */
-    public List<Map<String, Object>> checkInStats() {
-        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
-        String sql = "SELECT s.id AS schedule_id, r.route_name, "
-                   + "CONVERT(varchar(16), s.depart_time, 120) AS depart_time, "
-                   + "s.sold_seats AS sold, "
-                   + "ISNULL(COUNT(CASE WHEN ci.status=N'成功' THEN 1 END),0) AS checked, "
-                   + "CASE WHEN s.sold_seats>0 THEN "
-                   + "CAST(ISNULL(COUNT(CASE WHEN ci.status=N'成功' THEN 1 END),0)*100.0/s.sold_seats AS DECIMAL(5,1)) "
-                   + "ELSE 0 END AS rate "
-                   + "FROM schedule s JOIN route r ON r.id=s.route_id "
-                   + "LEFT JOIN ticket t ON t.schedule_id=s.id "
-                   + "LEFT JOIN check_in ci ON ci.ticket_id=t.id AND ci.status=N'成功' "
-                   + "WHERE s.is_deleted=0 "
-                   + "GROUP BY s.id, r.route_name, s.depart_time, s.sold_seats "
-                   + "ORDER BY s.id";
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            String[] cols = {"schedule_id","route_name","depart_time","sold","checked","rate"};
-            while (rs.next()) {
-                Map<String, Object> row = new HashMap<String, Object>();
-                for (String c : cols) {
-                    Object v = rs.getString(c);
-                    row.put(c, v == null ? "" : v);
-                }
-                list.add(row);
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
+    private void appendCheckInFilter(StringBuilder sql, List<Object> params, Integer sellerId,
+            String keyword, String status, Timestamp start, Timestamp end) {
+        if (sellerId != null) {
+            sql.append(" AND ci.seller_id=?");
+            params.add(sellerId);
         }
-        return list;
+        if ("成功".equals(status) || "失败".equals(status)) {
+            sql.append(" AND ci.status=?");
+            params.add(status);
+        }
+        String kw = keyword == null ? "" : keyword.trim();
+        if (!kw.isEmpty()) {
+            sql.append(" AND (o.order_no LIKE ? OR t.passenger_name LIKE ? OR t.id_card LIKE ?")
+               .append(" OR r.route_name LIKE ? OR u.real_name LIKE ?)");
+            String like = "%" + kw + "%";
+            for (int i = 0; i < 5; i++) params.add(like);
+        }
+        if (start != null) {
+            sql.append(" AND ci.check_time>=?");
+            params.add(start);
+        }
+        if (end != null) {
+            sql.append(" AND ci.check_time<?");
+            params.add(end);
+        }
+    }
+
+    private void appendStatsFilter(StringBuilder sql, List<Object> params, String keyword,
+            Timestamp start, Timestamp end) {
+        String kw = keyword == null ? "" : keyword.trim();
+        if (!kw.isEmpty()) {
+            sql.append(" AND (r.route_name LIKE ? OR r.start_port LIKE ? OR r.end_port LIKE ?")
+               .append(" OR sh.ship_name LIKE ?)");
+            String like = "%" + kw + "%";
+            for (int i = 0; i < 4; i++) params.add(like);
+        }
+        if (start != null) {
+            sql.append(" AND s.depart_time>=?");
+            params.add(start);
+        }
+        if (end != null) {
+            sql.append(" AND s.depart_time<?");
+            params.add(end);
+        }
+    }
+
+    private void bind(PreparedStatement ps, List<Object> params) throws SQLException {
+        for (int i = 0; i < params.size(); i++) {
+            Object value = params.get(i);
+            if (value instanceof Integer) {
+                ps.setInt(i + 1, (Integer) value);
+            } else if (value instanceof Timestamp) {
+                ps.setTimestamp(i + 1, (Timestamp) value);
+            } else {
+                ps.setString(i + 1, String.valueOf(value));
+            }
+        }
     }
 }

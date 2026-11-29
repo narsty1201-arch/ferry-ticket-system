@@ -6,6 +6,7 @@ import com.ferry.entity.Ticket;
 import com.ferry.entity.User;
 import com.ferry.util.ExcelExportUtil;
 import com.ferry.util.Page;
+import com.ferry.util.PrivacyUtil;
 import com.ferry.util.XlsxWriter;
 
 import javax.servlet.ServletException;
@@ -103,7 +104,8 @@ public class AdminOrderServlet extends HttpServlet {
         for (Order o : orders) {
             for (Ticket t : o.getTickets()) {
                 tickets.row(text(o.getOrderNo()), t.getId(), text(t.getPassengerName()),
-                        maskIdCard(t.getIdCard()), maskPhone(t.getPassengerPhone()),
+                        PrivacyUtil.maskIdCard(t.getIdCard()),
+                        PrivacyUtil.maskPhone(t.getPassengerPhone()),
                         text(t.getSeatNo()), t.getPrice(), text(t.getStatus()),
                         text(t.getQrCode()), text(o.getRouteName()),
                         ExcelExportUtil.formatTime(o.getDepartTime()));
@@ -114,16 +116,6 @@ public class AdminOrderServlet extends HttpServlet {
 
     private Object text(Object value) {
         return value == null ? "" : value;
-    }
-
-    private String maskIdCard(String idCard) {
-        if (idCard == null || idCard.length() < 10) return text(idCard).toString();
-        return idCard.substring(0, 6) + "********" + idCard.substring(idCard.length() - 4);
-    }
-
-    private String maskPhone(String phone) {
-        if (phone == null || phone.length() < 7) return text(phone).toString();
-        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 
     private boolean isAdmin(HttpServletRequest req, HttpServletResponse resp) throws IOException {
