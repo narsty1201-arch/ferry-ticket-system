@@ -1416,6 +1416,13 @@ select {
     background: rgba(255, 255, 255, .18);
     font-size: 11px;
 }
+.e-ticket-head b.status-pending { background: #fff; color: #1d4ed8; }
+.e-ticket-head b.status-checked { background: #dcfce7; color: #166534; }
+.e-ticket-head b.status-refunded { background: #ffedd5; color: #9a3412; }
+.e-ticket-head b.status-expired { background: #e5e7eb; color: #374151; }
+.e-ticket-head b.status-cancelled { background: #f1f5f9; color: #475569; }
+.e-ticket-head b.status-unpaid { background: #fef3c7; color: #92400e; }
+.e-ticket-head b.status-other { background: rgba(255, 255, 255, .18); color: #fff; }
 .e-ticket-route {
     display: flex;
     align-items: center;
@@ -1457,15 +1464,33 @@ select {
 .qr-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .qr-text b { overflow-wrap: anywhere; color: var(--text); font-size: 12px; }
 .qr-text small { line-height: 1.6; }
+.e-ticket-state-note {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin: 0 14px;
+    padding: 12px 14px;
+    border-top: 1px dashed var(--line-strong);
+    border-bottom: 1px dashed var(--line-strong);
+    background: #f8fafc;
+    color: var(--muted);
+    font-size: 12px;
+}
+.e-ticket-state-note b { color: var(--text); font-size: 13px; }
+.e-ticket-state-note small { flex: 1 1 100%; line-height: 1.5; }
 .e-ticket-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 10px;
     padding: 11px 16px;
     color: var(--muted);
     font-size: 11px;
 }
+.e-ticket-order { min-width: 0; overflow-wrap: anywhere; }
+.e-ticket-actions { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
 .e-ticket-foot a { color: var(--accent); font-weight: 650; }
 
 /* ===== 底部导航 ===== */
@@ -1521,4 +1546,49 @@ select {
     .desk-main, .admin-main { padding: 20px 14px 32px; }
     .login-card { padding: 30px 22px 24px; }
     .data-table { display: block; overflow-x: auto; white-space: nowrap; }
+}
+
+/* ===== 电子船票打印预览 ===== */
+@media print {
+    @page { margin: 12mm; }
+    body.mobile { background: #fff; }
+    .phone {
+        width: auto;
+        max-width: none;
+        min-height: 0;
+        padding-bottom: 0;
+        background: #fff;
+        box-shadow: none;
+    }
+    .phone-head,
+    .tabbar,
+    .msg,
+    .ticket-print,
+    .e-ticket-foot a { display: none !important; }
+    .phone-body { padding: 0; }
+    .e-ticket {
+        width: 100%;
+        max-width: 176mm;
+        margin: 0 auto 8mm;
+        border-color: #777;
+        box-shadow: none;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .e-ticket-head {
+        border-bottom: 2px solid #111;
+        background: #fff !important;
+        color: #111 !important;
+    }
+    .e-ticket-head b {
+        border: 1px solid #555;
+        background: #fff !important;
+        color: #111 !important;
+    }
+    .e-ticket-qr,
+    .e-ticket-state-note { background: #fff; }
+    .qr-img { box-shadow: none; }
+    body.print-one .e-ticket:not(.print-target) { display: none !important; }
 }

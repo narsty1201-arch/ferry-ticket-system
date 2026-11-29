@@ -14,6 +14,7 @@ public class Ticket {
     private String passengerPhone;
     private BigDecimal price;
     private String status;          // 待支付/已支付/已检票/已退票/已取消
+    private String displayStatus;   // 面向乘客展示的状态，如待检票/已过期
     private String qrCode;
     private Timestamp createTime;
     private boolean lockExpired;
@@ -46,6 +47,10 @@ public class Ticket {
     public void setPrice(BigDecimal price) { this.price = price; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getDisplayStatus() {
+        return displayStatus == null || displayStatus.trim().isEmpty() ? status : displayStatus;
+    }
+    public void setDisplayStatus(String displayStatus) { this.displayStatus = displayStatus; }
     public String getQrCode() { return qrCode; }
     public void setQrCode(String qrCode) { this.qrCode = qrCode; }
     public Timestamp getCreateTime() { return createTime; }

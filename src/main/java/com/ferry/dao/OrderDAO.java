@@ -11,6 +11,8 @@ import java.math.BigDecimal;
 import java.sql.*;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -1536,8 +1538,21 @@ public class OrderDAO {
         return tickets;
     }
 
-    /** 乘客“我的船票”：只返回当前账号名下仍有效的票（已支付/已检票）。 */
+    /** 乘客“我的船票”：返回当前账号名下全部票，包含已检票、已退票、已过期等历史记录。 */
+    public List<Ticket> findTicketsByPassenger(int passengerId) {
+        List<Ticket> tickets = queryPassengerTickets(passengerId, false);
+        sortPassengerTickets(tickets);
+        return tickets;
+    }
+
+    /** 兼容旧调用：只返回当前仍有效的票（待检票/已检票，排除已过期）。 */
     public List<Ticket> findValidTicketsByPassenger(int passengerId) {
+        List<Ticket> tickets = queryPassengerTickets(passengerId, true);
+        sortPassengerTickets(tickets);
+        return tickets;
+    }
+
+    private List<Ticket> queryPassengerTickets(int passengerId, boolean validOnly) {
         List<Ticket> tickets = new ArrayList<Ticket>();
         String sql = "SELECT t.*, se.seat_no, o.order_no, r.route_name, r.start_port, r.end_port, "
                    + "sh.ship_name, s.depart_time, s.status AS schedule_status "
@@ -1547,8 +1562,12 @@ public class OrderDAO {
                    + "JOIN route r ON r.id=s.route_id "
                    + "JOIN ship sh ON sh.id=s.ship_id "
                    + "LEFT JOIN seat se ON se.id=t.seat_id "
-                   + "WHERE o.passenger_id=? AND t.status IN (N'已支付',N'已检票') "
-                   + "ORDER BY s.depart_time, t.id";
+                   + "WHERE o.passenger_id=?";
+        if (validOnly) {
+            sql += " AND t.status IN (N'已支付',N'已检票')"
+                 + " AND (t.status=N'已检票' OR s.depart_time IS NULL OR s.depart_time > GETDATE())";
+        }
+        sql += " ORDER BY s.depart_time, t.id";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, passengerId);
@@ -1561,6 +1580,36 @@ public class OrderDAO {
         return tickets;
     }
 
+    private void sortPassengerTickets(List<Ticket> tickets) {
+        Collections.sort(tickets, new Comparator<Ticket>() {
+            @Override
+            public int compare(Ticket left, Ticket right) {
+                int leftRank = passengerStatusRank(left);
+                int rightRank = passengerStatusRank(right);
+                if (leftRank != rightRank) return leftRank - rightRank;
+                long leftTime = left.getDepartTime() == null ? Long.MAX_VALUE : left.getDepartTime().getTime();
+                long rightTime = right.getDepartTime() == null ? Long.MAX_VALUE : right.getDepartTime().getTime();
+                if (leftRank == 0) {
+                    if (leftTime != rightTime) return leftTime < rightTime ? -1 : 1;
+                } else if (leftTime != rightTime) {
+                    return leftTime > rightTime ? -1 : 1;
+                }
+                return left.getId() - right.getId();
+            }
+        });
+    }
+
+    private int passengerStatusRank(Ticket ticket) {
+        String status = ticket.getDisplayStatus();
+        if ("待检票".equals(status)) return 0;
+        if ("已检票".equals(status)) return 1;
+        if ("待支付".equals(status)) return 2;
+        if ("已退票".equals(status)) return 3;
+        if ("已过期".equals(status)) return 4;
+        if ("已取消".equals(status)) return 5;
+        return 6;
+    }
+
     private Ticket mapTicket(ResultSet rs) throws SQLException {
         Ticket t = new Ticket();
         t.setId(rs.getInt("id"));
@@ -1571,7 +1620,11 @@ public class OrderDAO {
         t.setIdCard(rs.getString("id_card"));
         t.setPassengerPhone(rs.getString("passenger_phone"));
         t.setPrice(rs.getBigDecimal("price"));
-        t.setStatus(rs.getString("status"));
+        String status = rs.getString("status");
+        Timestamp departTime = null;
+        try { departTime = rs.getTimestamp("depart_time"); } catch (SQLException ignored) { }
+        t.setStatus(status);
+        t.setDisplayStatus(resolveDisplayStatus(status, departTime));
         t.setQrCode(rs.getString("qr_code"));
         t.setCreateTime(rs.getTimestamp("create_time"));
         t.setSeatNo(rs.getString("seat_no"));
@@ -1580,9 +1633,19 @@ public class OrderDAO {
         try { t.setStartPort(rs.getString("start_port")); } catch (SQLException ignored) { }
         try { t.setEndPort(rs.getString("end_port")); } catch (SQLException ignored) { }
         try { t.setShipName(rs.getString("ship_name")); } catch (SQLException ignored) { }
-        try { t.setDepartTime(rs.getTimestamp("depart_time")); } catch (SQLException ignored) { }
+        t.setDepartTime(departTime);
         try { t.setScheduleStatus(rs.getString("schedule_status")); } catch (SQLException ignored) { }
         return t;
+    }
+
+    private String resolveDisplayStatus(String status, Timestamp departTime) {
+        if ("已支付".equals(status)) {
+            if (departTime != null && departTime.getTime() <= System.currentTimeMillis()) {
+                return "已过期";
+            }
+            return "待检票";
+        }
+        return status == null || status.trim().isEmpty() ? "已出票" : status;
     }
 
     /**

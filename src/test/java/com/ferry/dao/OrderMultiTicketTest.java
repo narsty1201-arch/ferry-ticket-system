@@ -137,6 +137,43 @@ public class OrderMultiTicketTest {
         assertEquals(3, ticketStatusCount(orderId, "已取消"));
         assertEquals(0, soldSeats());
         for (int seatId : seatIds) assertEquals("可售", seatStatus(seatId));
+
+        List<Ticket> myTickets = orderDAO.findTicketsByPassenger(passengerId);
+        assertEquals(3, myTickets.size());
+        for (Ticket ticket : myTickets) assertEquals("已取消", ticket.getDisplayStatus());
+    }
+
+    @Test
+    public void passengerTicketsShowPendingCheckedRefundedAndExpiredStates() throws Exception {
+        Order order = new Order();
+        order.setScheduleId(scheduleId);
+        order.setPassengerId(passengerId);
+        int orderId = orderDAO.lockAndCreate(order, tickets());
+        assertTrue(orderId > 0);
+        assertNull(orderDAO.pay(orderId));
+
+        List<Ticket> pending = orderDAO.findTicketsByPassenger(passengerId);
+        assertEquals(3, pending.size());
+        for (Ticket ticket : pending) assertEquals("待检票", ticket.getDisplayStatus());
+
+        int refundedId = pending.get(0).getId();
+        int checkedId = pending.get(1).getId();
+        int expiredId = pending.get(2).getId();
+        try (Connection conn = DBUtil.getConnection()) {
+            execute(conn, "UPDATE ticket SET status=N'已退票' WHERE id=?", refundedId);
+            execute(conn, "UPDATE ticket SET status=N'已检票' WHERE id=?", checkedId);
+            execute(conn, "UPDATE schedule SET depart_time=DATEADD(MINUTE,-5,GETDATE()), "
+                    + "arrive_time=DATEADD(MINUTE,55,GETDATE()) WHERE id=?", scheduleId);
+        }
+
+        List<Ticket> history = orderDAO.findTicketsByPassenger(passengerId);
+        assertEquals("已退票", displayStatus(history, refundedId));
+        assertEquals("已检票", displayStatus(history, checkedId));
+        assertEquals("已过期", displayStatus(history, expiredId));
+
+        List<Ticket> valid = orderDAO.findValidTicketsByPassenger(passengerId);
+        assertEquals(1, valid.size());
+        assertEquals(checkedId, valid.get(0).getId());
     }
 
     @Test
@@ -394,6 +431,13 @@ public class OrderMultiTicketTest {
 
     private int ticketCount(int orderId) throws SQLException {
         return queryInt("SELECT COUNT(*) FROM ticket WHERE order_id=?", orderId);
+    }
+
+    private String displayStatus(List<Ticket> tickets, int ticketId) {
+        for (Ticket ticket : tickets) {
+            if (ticket.getId() == ticketId) return ticket.getDisplayStatus();
+        }
+        return null;
     }
 
     private int ticketStatusCount(int orderId, String status) throws SQLException {

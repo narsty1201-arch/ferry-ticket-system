@@ -13,7 +13,7 @@ import javax.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 
-/** 乘客“我的船票”：展示当前账号名下仍有效的船票和票码。 */
+/** 乘客“我的船票”：展示当前账号名下全部船票及完整状态。 */
 @WebServlet("/passenger/tickets")
 public class PassengerTicketServlet extends HttpServlet {
     private final OrderDAO orderDAO = new OrderDAO();
@@ -32,7 +32,7 @@ public class PassengerTicketServlet extends HttpServlet {
             resp.sendRedirect(req.getContextPath() + "/passenger/home");
             return;
         }
-        List<Ticket> tickets = orderDAO.findValidTicketsByPassenger(user.getId());
+        List<Ticket> tickets = orderDAO.findTicketsByPassenger(user.getId());
         req.setAttribute("tickets", tickets);
         req.setAttribute("msg", req.getParameter("msg"));
         req.getRequestDispatcher("/passenger/tickets.jsp").forward(req, resp);
