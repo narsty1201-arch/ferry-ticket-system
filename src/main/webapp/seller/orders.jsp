@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,java.util.List,java.util.Map,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.Page,java.util.List,java.util.Map,java.text.SimpleDateFormat" %>
 <%!
     private static String h(Object value) {
         return HtmlUtil.escape(value);
@@ -7,9 +7,15 @@
 %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
-    @SuppressWarnings("unchecked")
-    List<Order> orders = (List<Order>) request.getAttribute("orders");
-    if (orders == null) orders = new java.util.ArrayList<Order>();
+    Page<Order> pageData = (Page<Order>) request.getAttribute("pageData");
+    if (pageData == null) pageData = Page.empty(1, 10);
+    List<Order> orders = pageData.getItems();
+    String pageUrl = (String) request.getAttribute("pageUrl");
+    if (pageUrl == null) pageUrl = "orders?page=";
+    String filterStatus = (String) request.getAttribute("status");
+    if (filterStatus == null) filterStatus = "all";
+    String keyword = (String) request.getAttribute("keyword");
+    if (keyword == null) keyword = "";
     @SuppressWarnings("unchecked")
     List<String> changeOptions = (List<String>) request.getAttribute("changeOptions");
     if (changeOptions == null) changeOptions = new java.util.ArrayList<String>();
@@ -37,8 +43,25 @@
     <%@ include file="/WEB-INF/includes/seller-nav.jspf" %>
     <main class="desk-main">
         <div class="page-kicker"><span class="ico ico-orders ico-sm"></span>销售订单</div>
-        <h2>我经办的订单 <span class="muted" style="font-size:14px">共 <%= orders.size() %> 条</span></h2>
+        <h2>我经办的订单 <span class="muted" style="font-size:14px">共 <%= pageData.getTotal() %> 条</span></h2>
         <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= h(msg) %></p><% } %>
+        <form class="form-row" method="get" action="orders">
+            <div><label>订单状态</label>
+                <select name="status">
+                    <%
+                        String[] statuses = {"all","待支付","已支付","已检票","已完成","已取消","已退票"};
+                        for (String s : statuses) {
+                            String label = "all".equals(s) ? "全部" : s;
+                    %>
+                    <option value="<%= s %>" <%= s.equals(filterStatus) ? "selected" : "" %>><%= label %></option>
+                    <% } %>
+                </select>
+            </div>
+            <div><label>关键字（订单号 / 乘客姓名 / 登录账号 / 手机号）</label>
+                <input name="keyword" value="<%= h(keyword) %>" placeholder="如 FD2026..."></div>
+            <div><button type="submit" class="btn-sm btn-add">查询</button></div>
+            <div><a class="btn-sm btn-secondary" href="<%= ctx %>/seller/orders">重置</a></div>
+        </form>
         <% if (orders.isEmpty()) { %><div class="card muted">暂无订单，先去<a href="<%= ctx %>/seller/sell">售票台</a>代客购票吧。</div><% } %>
 
         <% for (Order o : orders) {
@@ -144,6 +167,7 @@
             <% } %>
         </div>
         <% } %>
+        <%@ include file="/WEB-INF/pagination.jspf" %>
     </main>
 </div>
 <script src="<%= ctx %>/js/order-timer.js"></script>

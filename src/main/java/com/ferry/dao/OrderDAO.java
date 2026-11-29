@@ -1111,22 +1111,46 @@ public class OrderDAO {
         return list;
     }
 
-    /** 售票员：查询本人经办的订单（seller_id = 当前登录用户） */
-    public List<Order> findBySeller(int sellerId) {
-        List<Order> list = new ArrayList<Order>();
-        String sql = "SELECT o.*, s.depart_time, r.route_name, sh.ship_name, "
-                   + "CASE WHEN o.status=N'待支付' THEN "
-                   + "ISNULL(DATEDIFF(SECOND, GETDATE(), DATEADD(MINUTE,5,"
-                   + "(SELECT MIN(se2.lock_time) FROM ticket t2 JOIN seat se2 ON se2.id=t2.seat_id "
-                   + " WHERE t2.order_id=o.id))),0) ELSE 0 END AS lock_remain_seconds "
-                   + "FROM [order] o "
-                   + "JOIN schedule s ON s.id=o.schedule_id "
-                   + "JOIN route r ON r.id=s.route_id "
-                   + "JOIN ship sh ON sh.id=s.ship_id "
-                   + "WHERE o.seller_id=? ORDER BY o.id DESC";
+    /** 售票员：本人经办订单总数，筛选条件与列表完全一致。 */
+    public int countForSeller(int sellerId, String status, String keyword) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM [order] o "
+              + "LEFT JOIN [user] u ON u.id=o.passenger_id WHERE o.seller_id=? ");
+        appendSellerOrderFilter(sql, status, keyword);
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, sellerId);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindSellerOrderFilter(ps, sellerId, status, keyword);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 售票员：分页查询本人经办订单，支持状态和订单号/乘客关键字筛选。 */
+    public List<Order> findForSeller(int sellerId, String status, String keyword,
+            int page, int pageSize) {
+        List<Order> list = new ArrayList<Order>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT o.*, s.depart_time, r.route_name, sh.ship_name, "
+              + "CASE WHEN o.status=N'待支付' THEN "
+              + "ISNULL(DATEDIFF(SECOND, GETDATE(), DATEADD(MINUTE,5,"
+              + "(SELECT MIN(se2.lock_time) FROM ticket t2 JOIN seat se2 ON se2.id=t2.seat_id "
+              + " WHERE t2.order_id=o.id))),0) ELSE 0 END AS lock_remain_seconds "
+              + "FROM [order] o "
+              + "JOIN schedule s ON s.id=o.schedule_id "
+              + "JOIN route r ON r.id=s.route_id "
+              + "JOIN ship sh ON sh.id=s.ship_id "
+              + "LEFT JOIN [user] u ON u.id=o.passenger_id WHERE o.seller_id=? ");
+        appendSellerOrderFilter(sql, status, keyword);
+        sql.append("ORDER BY o.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindSellerOrderFilter(ps, sellerId, status, keyword);
+            ps.setInt(idx++, (page - 1) * pageSize);
+            ps.setInt(idx, pageSize);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) list.add(map(rs));
             }
@@ -1135,6 +1159,34 @@ public class OrderDAO {
             e.printStackTrace();
         }
         return list;
+    }
+
+    private void appendSellerOrderFilter(StringBuilder sql, String status, String keyword) {
+        if (status != null && !status.trim().isEmpty() && !"all".equals(status)) {
+            sql.append("AND o.status = ? ");
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            sql.append("AND (o.order_no LIKE ? OR u.username LIKE ? "
+                     + "OR EXISTS (SELECT 1 FROM ticket t WHERE t.order_id=o.id "
+                     + "AND (t.passenger_name LIKE ? OR t.passenger_phone LIKE ?))) ");
+        }
+    }
+
+    private int bindSellerOrderFilter(PreparedStatement ps, int sellerId,
+            String status, String keyword) throws SQLException {
+        int idx = 1;
+        ps.setInt(idx++, sellerId);
+        if (status != null && !status.trim().isEmpty() && !"all".equals(status)) {
+            ps.setString(idx++, status.trim());
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            String kw = "%" + keyword.trim() + "%";
+            ps.setString(idx++, kw);
+            ps.setString(idx++, kw);
+            ps.setString(idx++, kw);
+            ps.setString(idx++, kw);
+        }
+        return idx;
     }
 
     /** 管理员：订单总数（筛选条件与列表完全一致，供分页用） */
@@ -1392,29 +1444,43 @@ public class OrderDAO {
      * 条件与可售票班次一致：未来、售票中、航线/船舶启用、未满座、座位可售。
      */
     public List<ChangeSeatOption> findChangeSeatOptions() {
+        return findChangeSeatOptions(null);
+    }
+
+    /**
+     * 只加载发船时间不早于指定时刻的可改签座位。
+     * 订单页可传入当前页最早可改签班次的发船时间，避免加载整库未来座位。
+     */
+    public List<ChangeSeatOption> findChangeSeatOptions(Timestamp notBefore) {
         List<ChangeSeatOption> options = new ArrayList<ChangeSeatOption>();
-        String sql = "SELECT s.id AS schedule_id, s.depart_time, r.route_name, s.price, se.seat_no "
-                   + "FROM schedule s "
-                   + "JOIN route r ON r.id=s.route_id "
-                   + "JOIN ship sh ON sh.id=s.ship_id "
-                   + "JOIN seat se ON se.schedule_id=s.id "
-                   + "WHERE s.is_deleted=0 AND s.status=N'售票中' "
-                   + "AND s.depart_time > GETDATE() AND s.sold_seats < s.total_seats "
-                   + "AND se.seat_status=N'可售' "
-                   + "AND r.is_deleted=0 AND sh.is_deleted=0 "
-                   + "AND r.status='active' AND sh.status='active' "
-                   + "ORDER BY s.depart_time, s.id, se.seat_no";
+        StringBuilder sql = new StringBuilder(
+                "SELECT s.id AS schedule_id, s.depart_time, r.route_name, s.price, se.seat_no "
+              + "FROM schedule s "
+              + "JOIN route r ON r.id=s.route_id "
+              + "JOIN ship sh ON sh.id=s.ship_id "
+              + "JOIN seat se ON se.schedule_id=s.id "
+              + "WHERE s.is_deleted=0 AND s.status=N'售票中' "
+              + "AND s.depart_time > GETDATE() AND s.sold_seats < s.total_seats "
+              + "AND se.seat_status=N'可售' "
+              + "AND r.is_deleted=0 AND sh.is_deleted=0 "
+              + "AND r.status='active' AND sh.status='active' ");
+        if (notBefore != null) {
+            sql.append("AND s.depart_time >= ? ");
+        }
+        sql.append("ORDER BY s.depart_time, s.id, se.seat_no");
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                ChangeSeatOption option = new ChangeSeatOption();
-                option.setScheduleId(rs.getInt("schedule_id"));
-                option.setDepartTime(rs.getTimestamp("depart_time"));
-                option.setRouteName(rs.getString("route_name"));
-                option.setPrice(rs.getBigDecimal("price"));
-                option.setSeatNo(rs.getString("seat_no"));
-                options.add(option);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            if (notBefore != null) ps.setTimestamp(1, notBefore);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ChangeSeatOption option = new ChangeSeatOption();
+                    option.setScheduleId(rs.getInt("schedule_id"));
+                    option.setDepartTime(rs.getTimestamp("depart_time"));
+                    option.setRouteName(rs.getString("route_name"));
+                    option.setPrice(rs.getBigDecimal("price"));
+                    option.setSeatNo(rs.getString("seat_no"));
+                    options.add(option);
+                }
             }
         } catch (SQLException e) {
             e.printStackTrace();

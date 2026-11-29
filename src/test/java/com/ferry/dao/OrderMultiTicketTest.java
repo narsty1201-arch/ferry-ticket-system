@@ -218,6 +218,12 @@ public class OrderMultiTicketTest {
         seats = seatsForSchedule(orderDAO.findChangeSeatOptions());
         assertEquals(2, seats.size());
         assertTrue(!seats.contains("A2"));
+
+        Timestamp depart = hoursFromNow(48);
+        assertEquals(0, seatsForSchedule(orderDAO.findChangeSeatOptions(
+                new Timestamp(depart.getTime() + 60L * 1000L))).size());
+        assertEquals(2, seatsForSchedule(orderDAO.findChangeSeatOptions(
+                new Timestamp(depart.getTime() - 60L * 1000L))).size());
     }
 
     private List<String> seatsForSchedule(List<ChangeSeatOption> options) {

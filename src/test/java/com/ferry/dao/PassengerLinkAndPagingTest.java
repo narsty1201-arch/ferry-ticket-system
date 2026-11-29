@@ -150,6 +150,34 @@ public class PassengerLinkAndPagingTest {
         assertEquals(1, userDAO.findAll("passenger", tag, 2, 2).size());
     }
 
+    @Test
+    public void sellerPagingOnlyCountsOwnOrdersAndAppliesFilters() throws Exception {
+        int otherSellerId;
+        try (Connection conn = DBUtil.getConnection()) {
+            otherSellerId = insertUser(conn, "seller", tag + "_other_seller", nextPhone(), null);
+            insertOrder(conn, tag + "-S1", scheduleId, null, sellerId,
+                    new BigDecimal("100.00"), "已支付");
+            insertOrder(conn, tag + "-S2", scheduleId, null, sellerId,
+                    new BigDecimal("100.00"), "已退票");
+            insertOrder(conn, tag + "-S3", scheduleId, null, sellerId,
+                    new BigDecimal("100.00"), "已支付");
+            insertOrder(conn, tag + "-O1", scheduleId, null, otherSellerId,
+                    new BigDecimal("100.00"), "已支付");
+        }
+
+        assertEquals(3, orderDAO.countForSeller(sellerId, "all", tag));
+        assertEquals(2, orderDAO.countForSeller(sellerId, "已支付", tag));
+        assertEquals(1, orderDAO.countForSeller(sellerId, "all", tag + "-S1"));
+        assertEquals(1, orderDAO.countForSeller(otherSellerId, "all", tag));
+
+        List<Order> first = orderDAO.findForSeller(sellerId, "all", tag, 1, 2);
+        List<Order> second = orderDAO.findForSeller(sellerId, "all", tag, 2, 2);
+        assertEquals(2, first.size());
+        assertEquals(1, second.size());
+        for (Order order : first) assertEquals(sellerId, order.getSellerId().intValue());
+        for (Order order : second) assertEquals(sellerId, order.getSellerId().intValue());
+    }
+
     private int insertUser(Connection conn, String role, String username, String userPhone,
             String idCard) throws SQLException {
         return insert(conn, "INSERT INTO [user]"
