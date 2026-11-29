@@ -7,6 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -72,6 +73,17 @@ public class StatDAO {
         return overview(null, null, null);
     }
 
+    /**
+     * 管理员首页“今日数据”：售票量/净营收按下单日期，班次数/平均上座率按发船日期。
+     * 平均上座率按座位数加权，避免小班次和大型船舶被等权平均后失真。
+     */
+    public Map<String, Object> todayOverview() {
+        LocalDate today = LocalDate.now();
+        Timestamp start = Timestamp.valueOf(today.atStartOfDay());
+        Timestamp end = Timestamp.valueOf(today.plusDays(1).atStartOfDay());
+        return overview(start, end, null);
+    }
+
     public Map<String, Object> overview(Date start, Date endExclusive, Integer routeId) {
         Filter f = new Filter(start, endExclusive, routeId);
         StringBuilder sql = new StringBuilder("SELECT ");
@@ -118,7 +130,13 @@ public class StatDAO {
 
         sql.append("(SELECT COUNT(*) FROM schedule s WHERE s.is_deleted=0");
         appendScheduleFilter(sql, params, "s", f);
-        sql.append(") AS schedule_count");
+        sql.append(") AS schedule_count, ");
+
+        sql.append("(SELECT CASE WHEN ISNULL(SUM(s.total_seats),0)>0 THEN ")
+           .append("CAST(SUM(s.sold_seats)*100.0/SUM(s.total_seats) AS DECIMAL(5,1)) ")
+           .append("ELSE 0 END FROM schedule s WHERE s.is_deleted=0");
+        appendScheduleFilter(sql, params, "s", f);
+        sql.append(") AS avg_load_rate");
 
         List<Map<String, Object>> rows = query(sql.toString(), params);
         return rows.isEmpty() ? new HashMap<String, Object>() : rows.get(0);

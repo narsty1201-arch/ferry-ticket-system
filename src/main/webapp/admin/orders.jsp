@@ -12,9 +12,12 @@
     if (paymentLogs == null) paymentLogs = new java.util.HashMap<Integer, java.util.List<String>>();
     String st = (String) request.getAttribute("status"); if (st == null) st = "all";
     String keyword = (String) request.getAttribute("keyword"); if (keyword == null) keyword = "";
+    String departDate = (String) request.getAttribute("departDate"); if (departDate == null) departDate = "";
+    Integer scheduleId = (Integer) request.getAttribute("scheduleId");
+    String filterError = (String) request.getAttribute("filterError");
     String msg = (String) request.getAttribute("msg");
     String exportUrl = (String) request.getAttribute("exportUrl");
-    if (exportUrl == null) exportUrl = "orders?format=xlsx&status=all&keyword=";
+    if (exportUrl == null) exportUrl = "orders?format=xlsx&status=all&keyword=&departDate=&scheduleId=";
     SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 %>
 <!DOCTYPE html>
@@ -33,6 +36,7 @@
         <div class="page-kicker"><span class="ico ico-orders ico-sm"></span>交易管理</div>
         <h2>订单管理</h2>
         <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= HtmlUtil.escape(msg) %></p><% } %>
+        <% if (filterError != null && !filterError.isEmpty()) { %><p class="msg err"><%= HtmlUtil.escape(filterError) %></p><% } %>
 
         <form class="form-row" method="get" action="orders">
             <div><label>订单状态</label>
@@ -46,6 +50,11 @@
                     <% } %>
                 </select>
             </div>
+            <div><label>发船日期</label>
+                <input type="date" name="departDate" value="<%= HtmlUtil.escape(departDate) %>"></div>
+            <div><label>班次ID</label>
+                <input type="number" min="1" name="scheduleId"
+                       value="<%= scheduleId == null ? "" : scheduleId %>" placeholder="可选"></div>
             <div><label>关键字（订单号 / 乘客姓名 / 登录账号 / 手机号）</label>
                 <input name="keyword" value="<%= HtmlUtil.escape(keyword) %>" placeholder="如 FD2026..."></div>
             <div><button type="submit" class="btn-sm btn-add">查询</button></div>

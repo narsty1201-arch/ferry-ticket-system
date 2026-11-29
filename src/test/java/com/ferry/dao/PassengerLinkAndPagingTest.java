@@ -38,6 +38,7 @@ public class PassengerLinkAndPagingTest {
     private int routeId;
     private int shipId;
     private int scheduleId;
+    private int otherScheduleId;
     private int seatId;
     private int orderId;
 
@@ -76,6 +77,7 @@ public class PassengerLinkAndPagingTest {
                     + "(SELECT id FROM [order] WHERE order_no LIKE ?)", tag + "%");
             execute(conn, "DELETE FROM [order] WHERE order_no LIKE ?", tag + "%");
             if (seatId > 0) execute(conn, "DELETE FROM seat WHERE id=?", seatId);
+            if (otherScheduleId > 0) execute(conn, "DELETE FROM schedule WHERE id=?", otherScheduleId);
             if (scheduleId > 0) execute(conn, "DELETE FROM schedule WHERE id=?", scheduleId);
             if (shipId > 0) execute(conn, "DELETE FROM ship WHERE id=?", shipId);
             if (routeId > 0) execute(conn, "DELETE FROM route WHERE id=?", routeId);
@@ -176,6 +178,29 @@ public class PassengerLinkAndPagingTest {
         assertEquals(1, second.size());
         for (Order order : first) assertEquals(sellerId, order.getSellerId().intValue());
         for (Order order : second) assertEquals(sellerId, order.getSellerId().intValue());
+    }
+
+    @Test
+    public void adminOrderFiltersSupportScheduleAndDepartureDate() throws Exception {
+        try (Connection conn = DBUtil.getConnection()) {
+            otherScheduleId = insertSchedule(conn, hoursFromNow(72), hoursFromNow(74));
+            insertOrder(conn, tag + "-FILTER-1", scheduleId, null, sellerId,
+                    new BigDecimal("100.00"), "已支付");
+            insertOrder(conn, tag + "-FILTER-2", otherScheduleId, null, sellerId,
+                    new BigDecimal("100.00"), "已支付");
+        }
+
+        assertEquals(2, orderDAO.countForAdmin("已支付", tag, null, null, null));
+        assertEquals(1, orderDAO.countForAdmin("已支付", tag, scheduleId, null, null));
+        assertEquals(1, orderDAO.countForAdmin("已支付", tag, null,
+                hoursFromNow(20), hoursFromNow(28)));
+        assertEquals(0, orderDAO.countForAdmin("已支付", tag, otherScheduleId,
+                hoursFromNow(20), hoursFromNow(28)));
+
+        List<Order> filtered = orderDAO.findForAdmin("已支付", tag, scheduleId,
+                null, null, 1, 10);
+        assertEquals(1, filtered.size());
+        assertEquals(scheduleId, filtered.get(0).getScheduleId());
     }
 
     private int insertUser(Connection conn, String role, String username, String userPhone,

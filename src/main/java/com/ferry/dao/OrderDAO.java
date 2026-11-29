@@ -1297,13 +1297,20 @@ public class OrderDAO {
 
     /** 管理员：订单总数（筛选条件与列表完全一致，供分页用） */
     public int countForAdmin(String status, String keyword) {
+        return countForAdmin(status, keyword, null, null, null);
+    }
+
+    /** 管理员：订单总数，支持发船日期区间和班次筛选。 */
+    public int countForAdmin(String status, String keyword, Integer scheduleId,
+            Timestamp departStart, Timestamp departEndExclusive) {
         StringBuilder sql = new StringBuilder(
                 "SELECT COUNT(*) FROM [order] o "
+              + "JOIN schedule s ON s.id=o.schedule_id "
               + "LEFT JOIN [user] u ON u.id=o.passenger_id WHERE 1=1 ");
-        appendAdminOrderFilter(sql, status, keyword);
+        appendAdminOrderFilter(sql, status, keyword, scheduleId, departStart, departEndExclusive);
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-            bindAdminOrderFilter(ps, status, keyword);
+            bindAdminOrderFilter(ps, status, keyword, scheduleId, departStart, departEndExclusive);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getInt(1) : 0;
             }
@@ -1315,6 +1322,12 @@ public class OrderDAO {
 
     /** 管理员：分页查询订单（按状态 / 关键字筛选），联表带出班次、座位、乘客 */
     public List<Order> findForAdmin(String status, String keyword, int page, int pageSize) {
+        return findForAdmin(status, keyword, null, null, null, page, pageSize);
+    }
+
+    /** 管理员：分页查询订单，支持发船日期区间和班次筛选。 */
+    public List<Order> findForAdmin(String status, String keyword, Integer scheduleId,
+            Timestamp departStart, Timestamp departEndExclusive, int page, int pageSize) {
         List<Order> list = new ArrayList<Order>();
         StringBuilder sql = new StringBuilder(
                 "SELECT o.*, s.depart_time, r.route_name, sh.ship_name "
@@ -1323,11 +1336,12 @@ public class OrderDAO {
               + "JOIN route r ON r.id=s.route_id "
               + "JOIN ship sh ON sh.id=s.ship_id "
               + "LEFT JOIN [user] u ON u.id=o.passenger_id WHERE 1=1 ");
-        appendAdminOrderFilter(sql, status, keyword);
+        appendAdminOrderFilter(sql, status, keyword, scheduleId, departStart, departEndExclusive);
         sql.append("ORDER BY o.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-            int idx = bindAdminOrderFilter(ps, status, keyword);
+            int idx = bindAdminOrderFilter(ps, status, keyword, scheduleId,
+                    departStart, departEndExclusive);
             ps.setInt(idx++, (page - 1) * pageSize);
             ps.setInt(idx, pageSize);
             try (ResultSet rs = ps.executeQuery()) {
@@ -1342,6 +1356,12 @@ public class OrderDAO {
 
     /** 管理员：按当前筛选导出全部订单（不分页），供 Excel 导出使用。 */
     public List<Order> findAllForAdmin(String status, String keyword) {
+        return findAllForAdmin(status, keyword, null, null, null);
+    }
+
+    /** 管理员：按当前筛选导出全部订单，支持发船日期区间和班次筛选。 */
+    public List<Order> findAllForAdmin(String status, String keyword, Integer scheduleId,
+            Timestamp departStart, Timestamp departEndExclusive) {
         List<Order> list = new ArrayList<Order>();
         StringBuilder sql = new StringBuilder(
                 "SELECT o.*, s.depart_time, r.route_name, sh.ship_name "
@@ -1350,11 +1370,11 @@ public class OrderDAO {
               + "JOIN route r ON r.id=s.route_id "
               + "JOIN ship sh ON sh.id=s.ship_id "
               + "LEFT JOIN [user] u ON u.id=o.passenger_id WHERE 1=1 ");
-        appendAdminOrderFilter(sql, status, keyword);
+        appendAdminOrderFilter(sql, status, keyword, scheduleId, departStart, departEndExclusive);
         sql.append("ORDER BY o.id DESC");
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-            bindAdminOrderFilter(ps, status, keyword);
+            bindAdminOrderFilter(ps, status, keyword, scheduleId, departStart, departEndExclusive);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) list.add(map(rs));
             }
@@ -1365,7 +1385,8 @@ public class OrderDAO {
         return list;
     }
 
-    private void appendAdminOrderFilter(StringBuilder sql, String status, String keyword) {
+    private void appendAdminOrderFilter(StringBuilder sql, String status, String keyword,
+            Integer scheduleId, Timestamp departStart, Timestamp departEndExclusive) {
         if (status != null && !status.trim().isEmpty() && !"all".equals(status)) {
             sql.append("AND o.status = ? ");
         }
@@ -1374,9 +1395,19 @@ public class OrderDAO {
                      + "OR EXISTS (SELECT 1 FROM ticket t WHERE t.order_id=o.id "
                      + "AND (t.passenger_name LIKE ? OR t.passenger_phone LIKE ?))) ");
         }
+        if (scheduleId != null) {
+            sql.append("AND o.schedule_id = ? ");
+        }
+        if (departStart != null) {
+            sql.append("AND s.depart_time >= ? ");
+        }
+        if (departEndExclusive != null) {
+            sql.append("AND s.depart_time < ? ");
+        }
     }
 
-    private int bindAdminOrderFilter(PreparedStatement ps, String status, String keyword)
+    private int bindAdminOrderFilter(PreparedStatement ps, String status, String keyword,
+            Integer scheduleId, Timestamp departStart, Timestamp departEndExclusive)
             throws SQLException {
         int idx = 1;
         if (status != null && !status.trim().isEmpty() && !"all".equals(status)) {
@@ -1388,6 +1419,15 @@ public class OrderDAO {
             ps.setString(idx++, kw);
             ps.setString(idx++, kw);
             ps.setString(idx++, kw);
+        }
+        if (scheduleId != null) {
+            ps.setInt(idx++, scheduleId);
+        }
+        if (departStart != null) {
+            ps.setTimestamp(idx++, departStart);
+        }
+        if (departEndExclusive != null) {
+            ps.setTimestamp(idx++, departEndExclusive);
         }
         return idx;
     }

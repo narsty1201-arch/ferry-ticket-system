@@ -140,6 +140,21 @@ public class StatDAOTest {
     }
 
     @Test
+    public void overviewUsesSeatWeightedAverageLoadRate() throws Exception {
+        try (Connection conn = DBUtil.getConnection()) {
+            insert(conn, "INSERT INTO schedule"
+                    + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,"
+                    + "sold_seats,status,is_deleted) "
+                    + "OUTPUT INSERTED.id VALUES (?,?,?,?,100.00,30,28,N'售票中',0)",
+                    routeId, shipId, hoursFromNow(72), hoursFromNow(74));
+        }
+
+        Map<String, Object> ov = dao.overview(hoursFromNow(24), hoursFromNow(120), routeId);
+        assertEquals("班次上座率应按座位数加权计算", "50.0", String.valueOf(ov.get("avg_load_rate")));
+        assertEquals("2", ov.get("schedule_count"));
+    }
+
+    @Test
     public void dateRangeAppliesToOrdersAndRefundReasonsSeparately() throws Exception {
         Timestamp rangeStart = hoursFromNow(-48);
         Timestamp rangeEnd = hoursFromNow(24);

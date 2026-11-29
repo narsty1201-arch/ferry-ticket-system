@@ -199,7 +199,24 @@ public class AdminUserServlet extends HttpServlet {
                 + "&keyword=" + enc(keyword) + "&page=");
         req.setAttribute("role", role);
         req.setAttribute("keyword", keyword);
-        req.setAttribute("adminLogs", dao.findAdminLogs(20));
+
+        String auditAction = trim(req.getParameter("auditAction"));
+        if (!Set.of("all", "新增", "编辑", "重置密码", "禁用", "启用").contains(auditAction)) {
+            auditAction = "all";
+        }
+        String auditKeyword = trim(req.getParameter("auditKeyword"));
+        int auditPageSize = 10;
+        int auditTotal = dao.countAdminLogs(auditAction, auditKeyword);
+        int auditPage = Page.clamp(Page.parse(req.getParameter("auditPage"), 1),
+                auditTotal, auditPageSize);
+        req.setAttribute("adminLogPage", new Page<java.util.Map<String, Object>>(
+                dao.findAdminLogs(auditAction, auditKeyword, auditPage, auditPageSize),
+                auditPage, auditPageSize, auditTotal));
+        req.setAttribute("auditAction", auditAction);
+        req.setAttribute("auditKeyword", auditKeyword);
+        req.setAttribute("auditPageUrl", "users?role=" + enc(role)
+                + "&keyword=" + enc(keyword) + "&auditAction=" + enc(auditAction)
+                + "&auditKeyword=" + enc(auditKeyword) + "&auditPage=");
         if (req.getAttribute("msg") == null) req.setAttribute("msg", req.getParameter("msg"));
         req.getRequestDispatcher("/admin/users.jsp").forward(req, resp);
     }

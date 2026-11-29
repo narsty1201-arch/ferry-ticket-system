@@ -4,6 +4,7 @@ import com.ferry.dao.OrderDAO;
 import com.ferry.entity.Order;
 import com.ferry.entity.Ticket;
 import com.ferry.entity.User;
+import com.ferry.util.DateRange;
 import com.ferry.util.ExcelExportUtil;
 import com.ferry.util.Page;
 import com.ferry.util.PrivacyUtil;
@@ -32,20 +33,46 @@ public class AdminOrderServlet extends HttpServlet {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
 
-        String status = req.getParameter("status");
-        String keyword = req.getParameter("keyword");
-        if (status == null) status = "all";
-        if (keyword == null) keyword = "";
+        String status = trim(req.getParameter("status"));
+        String keyword = trim(req.getParameter("keyword"));
+        String departDate = trim(req.getParameter("departDate"));
+        String scheduleText = trim(req.getParameter("scheduleId"));
+        if (status.isEmpty()) status = "all";
+
+        String filterError = null;
+        Integer scheduleId = null;
+        if (!scheduleText.isEmpty()) {
+            try {
+                scheduleId = Integer.valueOf(scheduleText);
+                if (scheduleId <= 0) throw new NumberFormatException();
+            } catch (NumberFormatException e) {
+                filterError = "班次ID必须是正整数";
+                scheduleId = null;
+            }
+        }
+        DateRange travelRange = departDate.isEmpty()
+                ? DateRange.all() : DateRange.parse(departDate, departDate);
+        if (travelRange.hasError()) {
+            filterError = joinError(filterError, travelRange.error());
+            travelRange = DateRange.all();
+        }
+        if ("xlsx".equals(req.getParameter("format")) && filterError != null) {
+            resp.sendError(HttpServletResponse.SC_BAD_REQUEST, filterError);
+            return;
+        }
 
         if ("xlsx".equals(req.getParameter("format"))) {
-            export(ordersForExport(status, keyword), resp, status, keyword);
+            export(ordersForExport(status, keyword, scheduleId, travelRange),
+                    resp, status, keyword, departDate, scheduleId);
             return;
         }
 
         int pageSize = 10;
-        int total = dao.countForAdmin(status, keyword);
+        int total = dao.countForAdmin(status, keyword, scheduleId,
+                travelRange.startInclusive(), travelRange.endExclusive());
         int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
-        List<Order> orders = dao.findForAdmin(status, keyword, page, pageSize);
+        List<Order> orders = dao.findForAdmin(status, keyword, scheduleId,
+                travelRange.startInclusive(), travelRange.endExclusive(), page, pageSize);
 
         List<Integer> orderIds = new ArrayList<Integer>();
         for (Order o : orders) orderIds.add(o.getId());
@@ -53,22 +80,30 @@ public class AdminOrderServlet extends HttpServlet {
 
         req.setAttribute("pageData", new Page<Order>(orders, page, pageSize, total));
         req.setAttribute("pageUrl", "orders?status=" + enc(status)
-                + "&keyword=" + enc(keyword) + "&page=");
+                + "&keyword=" + enc(keyword) + "&departDate=" + enc(departDate)
+                + "&scheduleId=" + (scheduleId == null ? "" : scheduleId) + "&page=");
         req.setAttribute("paymentLogs", paymentLogs);
         req.setAttribute("status", status);
         req.setAttribute("keyword", keyword);
+        req.setAttribute("departDate", departDate);
+        req.setAttribute("scheduleId", scheduleId);
+        req.setAttribute("filterError", filterError);
         req.setAttribute("exportUrl", "orders?format=xlsx&status=" + enc(status)
-                + "&keyword=" + enc(keyword));
+                + "&keyword=" + enc(keyword) + "&departDate=" + enc(departDate)
+                + "&scheduleId=" + (scheduleId == null ? "" : scheduleId));
         req.setAttribute("msg", req.getParameter("msg"));
         req.getRequestDispatcher("/admin/orders.jsp").forward(req, resp);
     }
 
-    private List<Order> ordersForExport(String status, String keyword) {
-        return dao.findAllForAdmin(status, keyword);
+    private List<Order> ordersForExport(String status, String keyword, Integer scheduleId,
+            DateRange travelRange) {
+        return dao.findAllForAdmin(status, keyword, scheduleId,
+                travelRange.startInclusive(), travelRange.endExclusive());
     }
 
     private void export(List<Order> orders, HttpServletResponse resp,
-            String status, String keyword) throws IOException {
+            String status, String keyword, String departDate, Integer scheduleId)
+            throws IOException {
         XlsxWriter workbook = new XlsxWriter();
         int ticketCount = 0;
         for (Order order : orders) ticketCount += order.getTickets().size();
@@ -78,6 +113,8 @@ public class AdminOrderServlet extends HttpServlet {
             .row("导出时间", ExcelExportUtil.formatTime(new java.util.Date()))
             .row("状态筛选", "all".equals(status) ? "全部" : status)
             .row("关键字筛选", keyword == null || keyword.isEmpty() ? "无" : keyword)
+            .row("发船日期筛选", departDate == null || departDate.isEmpty() ? "不限" : departDate)
+            .row("班次筛选", scheduleId == null ? "不限" : "班次ID " + scheduleId)
             .row("订单数", orders.size())
             .row("船票数", ticketCount)
             .row("隐私说明", "身份证与手机号已脱敏；仅管理员可导出");
@@ -134,5 +171,13 @@ public class AdminOrderServlet extends HttpServlet {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private String joinError(String current, String extra) {
+        return current == null || current.isEmpty() ? extra : current + "；" + extra;
     }
 }

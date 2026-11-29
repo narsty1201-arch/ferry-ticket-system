@@ -20,8 +20,16 @@
     if (pageData == null) pageData = Page.empty(1, 10);
     List<User> users = pageData.getItems();
     @SuppressWarnings("unchecked")
-    List<Map<String,Object>> adminLogs = (List<Map<String,Object>>) request.getAttribute("adminLogs");
-    if (adminLogs == null) adminLogs = new java.util.ArrayList<Map<String,Object>>();
+    Page<Map<String,Object>> adminLogPage =
+            (Page<Map<String,Object>>) request.getAttribute("adminLogPage");
+    if (adminLogPage == null) adminLogPage = Page.empty(1, 10);
+    List<Map<String,Object>> adminLogs = adminLogPage.getItems();
+    String auditAction = (String) request.getAttribute("auditAction");
+    if (auditAction == null) auditAction = "all";
+    String auditKeyword = (String) request.getAttribute("auditKeyword");
+    if (auditKeyword == null) auditKeyword = "";
+    String auditPageUrl = (String) request.getAttribute("auditPageUrl");
+    if (auditPageUrl == null) auditPageUrl = "users?auditPage=";
     String pageUrl = (String) request.getAttribute("pageUrl");
     if (pageUrl == null) pageUrl = "users?page=";
     String role = (String) request.getAttribute("role");
@@ -185,7 +193,25 @@
         <%@ include file="/WEB-INF/pagination.jspf" %>
 
         <div class="sec">
-            <h3>账号管理审计（最近 20 条）</h3>
+            <h3>账号管理审计</h3>
+            <form class="form-row" method="get" action="users">
+                <input type="hidden" name="role" value="<%= h(role) %>">
+                <input type="hidden" name="keyword" value="<%= h(keyword) %>">
+                <div><label>操作类型</label>
+                    <select name="auditAction">
+                        <option value="all" <%= "all".equals(auditAction) ? "selected" : "" %>>全部</option>
+                        <% String[] auditActions = {"新增","编辑","重置密码","禁用","启用"};
+                           for (String action : auditActions) { %>
+                        <option value="<%= action %>" <%= action.equals(auditAction) ? "selected" : "" %>><%= action %></option>
+                        <% } %>
+                    </select>
+                </div>
+                <div><label>关键字（操作人 / 目标账号 / 说明）</label>
+                    <input name="auditKeyword" value="<%= h(auditKeyword) %>" placeholder="如 admin"></div>
+                <div><button type="submit" class="btn-sm btn-add">筛选审计</button></div>
+                <div><a class="btn-sm btn-secondary"
+                        href="users?role=<%= h(role) %>&amp;keyword=<%= h(keyword) %>">重置</a></div>
+            </form>
             <table class="data-table">
                 <thead><tr><th>时间</th><th>操作人</th><th>目标账号</th><th>动作</th><th>说明</th></tr></thead>
                 <tbody>
@@ -200,6 +226,20 @@
                 <% } %>
                 </tbody>
             </table>
+            <% if (adminLogPage.getTotal() > 0) { %>
+            <div class="pager">
+                <span class="muted">共 <%= adminLogPage.getTotal() %> 条，第
+                    <%= adminLogPage.getPage() %> / <%= adminLogPage.getTotalPages() %> 页</span>
+                <% if (adminLogPage.isHasPrev()) { %>
+                <a class="page-link" href="<%= h(auditPageUrl) %>1">首页</a>
+                <a class="page-link" href="<%= h(auditPageUrl) %><%= adminLogPage.getPage() - 1 %>">上一页</a>
+                <% } %>
+                <% if (adminLogPage.isHasNext()) { %>
+                <a class="page-link" href="<%= h(auditPageUrl) %><%= adminLogPage.getPage() + 1 %>">下一页</a>
+                <a class="page-link" href="<%= h(auditPageUrl) %><%= adminLogPage.getTotalPages() %>">末页</a>
+                <% } %>
+            </div>
+            <% } %>
         </div>
         <p class="muted">密码使用课程要求的摘要方式保存；管理员不能禁用或降级自身，也不能禁用/降级最后一个可用管理员。</p>
     </main>

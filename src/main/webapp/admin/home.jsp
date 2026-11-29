@@ -1,6 +1,15 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.ferry.util.HtmlUtil" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
+    String todayTickets = (String) request.getAttribute("todayTickets");
+    String todayIncome = (String) request.getAttribute("todayIncome");
+    String todayLoadRate = (String) request.getAttribute("todayLoadRate");
+    String todaySchedules = (String) request.getAttribute("todaySchedules");
+    if (todayTickets == null) todayTickets = "0";
+    if (todayIncome == null) todayIncome = "0";
+    if (todayLoadRate == null) todayLoadRate = "0";
+    if (todaySchedules == null) todaySchedules = "0";
 %>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -17,7 +26,13 @@
     <main class="admin-main">
         <div class="page-kicker"><span class="ico ico-grid ico-sm"></span>运营总览</div>
         <h2>数据概览</h2>
-        <p class="muted">集中管理航线、船舶、班次、用户与订单，实时业务统计请查看统计报表。</p>
+        <p class="muted">今日有效售票与净营收按下单日期统计；今日班次与加权平均上座率按发船日期统计。</p>
+        <div class="kpi-row">
+            <div class="card kpi"><span>今日有效售票</span><div class="kpi-num"><%= HtmlUtil.escape(todayTickets) %> 张</div></div>
+            <div class="card kpi"><span>今日净营收</span><div class="kpi-num">￥<%= HtmlUtil.escape(todayIncome) %></div></div>
+            <div class="card kpi"><span>今日加权平均上座率</span><div class="kpi-num"><%= HtmlUtil.escape(todayLoadRate) %>%</div></div>
+            <div class="card kpi"><span>今日班次</span><div class="kpi-num"><%= HtmlUtil.escape(todaySchedules) %> 班</div></div>
+        </div>
         <div class="card-grid">
             <a class="action-card" href="route">
                 <span class="ico ico-route"></span>

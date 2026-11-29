@@ -91,6 +91,7 @@
             <div class="card kpi"><div class="muted">已检票订单（含已完成）</div><div class="kpi-num"><%= h(ov.get("checked_orders")) %></div></div>
             <div class="card kpi"><div class="muted">退票订单</div><div class="kpi-num"><%= h(ov.get("refunded_orders")) %></div></div>
             <div class="card kpi"><div class="muted">退款金额</div><div class="kpi-num">￥<%= h(ov.get("refund_amount")) %></div></div>
+            <div class="card kpi"><div class="muted">加权平均上座率</div><div class="kpi-num"><%= h(ov.get("avg_load_rate")) %>%</div></div>
         </div>
 
         <div class="sec">

@@ -181,17 +181,48 @@ public class UserDAO {
 
     /** 最近的管理员账号操作日志，供用户管理页审计展示。 */
     public List<Map<String, Object>> findAdminLogs(int limit) {
-        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
-        String sql = "SELECT TOP (?) l.action, l.detail, "
-                   + "CONVERT(varchar(16), l.create_time, 120) AS create_time, "
-                   + "op.username AS operator_name, tu.username AS target_name "
-                   + "FROM user_admin_log l "
-                   + "JOIN [user] op ON op.id=l.operator_id "
-                   + "JOIN [user] tu ON tu.id=l.target_user_id "
-                   + "ORDER BY l.id DESC";
+        return findAdminLogs("all", "", 1, limit);
+    }
+
+    /** 管理员审计日志总数，支持动作类型与操作人/目标账号/说明关键字筛选。 */
+    public int countAdminLogs(String action, String keyword) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM user_admin_log l "
+              + "JOIN [user] op ON op.id=l.operator_id "
+              + "JOIN [user] tu ON tu.id=l.target_user_id WHERE 1=1");
+        List<Object> params = new ArrayList<Object>();
+        appendAdminLogFilter(sql, params, action, keyword);
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, limit);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 管理员审计日志分页；关键字匹配操作人、目标账号和操作说明。 */
+    public List<Map<String, Object>> findAdminLogs(String action, String keyword,
+            int page, int pageSize) {
+        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT l.action, l.detail, "
+              + "CONVERT(varchar(16), l.create_time, 120) AS create_time, "
+              + "op.username AS operator_name, tu.username AS target_name "
+              + "FROM user_admin_log l "
+              + "JOIN [user] op ON op.id=l.operator_id "
+              + "JOIN [user] tu ON tu.id=l.target_user_id WHERE 1=1");
+        List<Object> params = new ArrayList<Object>();
+        appendAdminLogFilter(sql, params, action, keyword);
+        sql.append(" ORDER BY l.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        params.add((page - 1) * pageSize);
+        params.add(pageSize);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Map<String, Object> row = new LinkedHashMap<String, Object>();
@@ -207,6 +238,32 @@ public class UserDAO {
             e.printStackTrace();
         }
         return list;
+    }
+
+    private void appendAdminLogFilter(StringBuilder sql, List<Object> params,
+            String action, String keyword) {
+        if (action != null && !action.trim().isEmpty() && !"all".equals(action)) {
+            sql.append(" AND l.action=?");
+            params.add(action.trim());
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            sql.append(" AND (op.username LIKE ? OR tu.username LIKE ? OR l.detail LIKE ?)");
+            String like = "%" + keyword.trim() + "%";
+            params.add(like);
+            params.add(like);
+            params.add(like);
+        }
+    }
+
+    private void bind(PreparedStatement ps, List<Object> params) throws SQLException {
+        for (int i = 0; i < params.size(); i++) {
+            Object value = params.get(i);
+            if (value instanceof Integer) {
+                ps.setInt(i + 1, (Integer) value);
+            } else {
+                ps.setString(i + 1, String.valueOf(value));
+            }
+        }
     }
 
     private void writeAdminLog(Connection conn, int operatorId, int targetUserId,

@@ -177,6 +177,40 @@ public class UserDAOTest {
         assertEquals(0, logCount(targetId, "重置密码"));
     }
 
+    @Test
+    public void adminAuditLogsSupportActionKeywordAndPaging() throws Exception {
+        User first = new User();
+        first.setUsername(tag + "_audit_a");
+        first.setPassword(hash("123456"));
+        first.setRole("seller");
+        first.setRealName("审计甲");
+        first.setPhone(nextPhone());
+        int firstId = dao.insertManaged(first, operatorId);
+
+        assertTrue(dao.updateStatus(firstId, "disabled", operatorId));
+        assertTrue(dao.updateStatus(firstId, "normal", operatorId));
+
+        User second = new User();
+        second.setUsername(tag + "_audit_b");
+        second.setPassword(hash("123456"));
+        second.setRole("seller");
+        second.setRealName("审计乙");
+        second.setPhone(nextPhone());
+        dao.insertManaged(second, operatorId);
+
+        assertEquals(4, dao.countAdminLogs("all", tag));
+        assertEquals(1, dao.countAdminLogs("禁用", tag));
+        assertEquals(3, dao.countAdminLogs("all", tag + "_audit_a"));
+
+        List<java.util.Map<String, Object>> firstPage =
+                dao.findAdminLogs("all", tag, 1, 2);
+        List<java.util.Map<String, Object>> secondPage =
+                dao.findAdminLogs("all", tag, 2, 2);
+        assertEquals(2, firstPage.size());
+        assertEquals(2, secondPage.size());
+        assertEquals("禁用", dao.findAdminLogs("禁用", tag, 1, 10).get(0).get("action"));
+    }
+
     private int logCount(int targetUserId, String action) throws SQLException {
         return queryInt("SELECT COUNT(*) FROM user_admin_log "
                 + "WHERE target_user_id=? AND action=?", targetUserId, action);

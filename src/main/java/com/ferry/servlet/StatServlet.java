@@ -145,6 +145,7 @@ public class StatServlet extends HttpServlet {
         metric(metrics, "退款金额", ov.get("refund_amount"));
         metric(metrics, "系统用户数", ov.get("user_count"));
         metric(metrics, "班次数", ov.get("schedule_count"));
+        metric(metrics, "加权平均上座率%", ov.get("avg_load_rate"));
 
         XlsxWriter.Sheet routeSheet = workbook.addSheet("航线统计");
         routeSheet.header("航线", "出发港", "到达港", "成交订单", "已检票订单",
