@@ -1,9 +1,12 @@
 package com.ferry.servlet;
 
 import com.ferry.dao.RouteDAO;
+import com.ferry.dao.ScheduleDAO;
 import com.ferry.entity.Route;
+import com.ferry.entity.Schedule;
 import com.ferry.entity.User;
 import com.ferry.util.DbErrorUtil;
+import com.ferry.util.Page;
 import com.ferry.util.ParamUtil;
 
 import javax.servlet.ServletException;
@@ -13,19 +16,52 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.sql.SQLException;
+import java.util.List;
 
 /** 航线管理：list / add / edit / delete / status，仅管理员可用 */
 @WebServlet("/admin/route")
 public class RouteServlet extends HttpServlet {
     private final RouteDAO dao = new RouteDAO();
+    private final ScheduleDAO scheduleDAO = new ScheduleDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
-        req.setAttribute("list", dao.findAll());
+        String action = trim(req.getParameter("action"));
+        if ("detail".equals(action)) {
+            int id = parseInt(req.getParameter("id"));
+            Route route = id <= 0 ? null : dao.findById(id);
+            if (route == null) {
+                resp.sendRedirect(req.getContextPath()
+                        + "/admin/route?msg=" + enc("航线不存在或已被删除"));
+                return;
+            }
+            int pageSize = 10;
+            int total = scheduleDAO.countForAdmin(id, "all", null, null);
+            int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
+            List<Schedule> schedules = scheduleDAO.findForAdmin(
+                    id, "all", null, null, page, pageSize);
+            req.setAttribute("route", route);
+            req.setAttribute("pageData", new Page<Schedule>(
+                    schedules, page, pageSize, total));
+            req.setAttribute("pageUrl", "route?action=detail&id=" + id + "&page=");
+            req.getRequestDispatcher("/admin/route_detail.jsp").forward(req, resp);
+            return;
+        }
+
+        String keyword = trim(req.getParameter("keyword"));
+        int pageSize = 10;
+        int total = dao.countForAdmin(keyword);
+        int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
+        List<Route> list = dao.findForAdmin(keyword, page, pageSize);
+        req.setAttribute("pageData", new Page<Route>(list, page, pageSize, total));
+        req.setAttribute("pageUrl", "route?keyword=" + enc(keyword) + "&page=");
+        req.setAttribute("keyword", keyword);
+        req.setAttribute("list", list);
         req.setAttribute("msg", req.getParameter("msg"));
         req.getRequestDispatcher("/admin/route.jsp").forward(req, resp);
     }
@@ -105,8 +141,12 @@ public class RouteServlet extends HttpServlet {
         catch (NumberFormatException e) { return 0; }
     }
 
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     private String enc(String s) {
-        try { return java.net.URLEncoder.encode(s, "UTF-8"); }
+        try { return URLEncoder.encode(s == null ? "" : s, "UTF-8"); }
         catch (Exception e) { return ""; }
     }
 }

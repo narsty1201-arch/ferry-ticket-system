@@ -24,6 +24,61 @@ public class RouteDAO {
         return list;
     }
 
+    /** 管理员航线总数，支持航线名称/出发港/到达港关键字。 */
+    public int countForAdmin(String keyword) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM route WHERE is_deleted=0");
+        appendAdminFilter(sql, keyword);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bindAdminFilter(ps, keyword);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 管理员航线分页列表。 */
+    public List<Route> findForAdmin(String keyword, int page, int pageSize) {
+        List<Route> list = new ArrayList<Route>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT * FROM route WHERE is_deleted=0");
+        appendAdminFilter(sql, keyword);
+        sql.append(" ORDER BY id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindAdminFilter(ps, keyword);
+            ps.setInt(idx++, (page - 1) * pageSize);
+            ps.setInt(idx, pageSize);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(map(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    private void appendAdminFilter(StringBuilder sql, String keyword) {
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            sql.append(" AND (route_name LIKE ? OR start_port LIKE ? OR end_port LIKE ?)");
+        }
+    }
+
+    private int bindAdminFilter(PreparedStatement ps, String keyword) throws SQLException {
+        int idx = 1;
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            String like = "%" + keyword.trim() + "%";
+            ps.setString(idx++, like);
+            ps.setString(idx++, like);
+            ps.setString(idx++, like);
+        }
+        return idx;
+    }
+
     /** 查询启用航线的港口，供班次筛选下拉框使用。 */
     public List<String> findActivePorts() {
         List<String> ports = new ArrayList<>();

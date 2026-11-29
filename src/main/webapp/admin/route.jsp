@@ -1,9 +1,14 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Route,com.ferry.util.HtmlUtil,java.util.List" %>
+<%@ page import="com.ferry.entity.Route,com.ferry.util.HtmlUtil,com.ferry.util.Page,java.util.List" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
-    List<Route> list = (List<Route>) request.getAttribute("list");
-    if (list == null) list = new java.util.ArrayList<Route>();
+    Page<Route> pageData = (Page<Route>) request.getAttribute("pageData");
+    if (pageData == null) pageData = Page.empty(1, 10);
+    List<Route> list = pageData.getItems();
+    String keyword = (String) request.getAttribute("keyword");
+    if (keyword == null) keyword = "";
+    String pageUrl = (String) request.getAttribute("pageUrl");
+    if (pageUrl == null) pageUrl = "route?page=";
     String msg = (String) request.getAttribute("msg");
 %>
 <!DOCTYPE html>
@@ -37,6 +42,13 @@
             </div>
         </form>
 
+        <form class="form-row" method="get" action="route">
+            <div><label>关键字（航线名称 / 出发港 / 到达港）</label>
+                <input name="keyword" value="<%= HtmlUtil.escape(keyword) %>" placeholder="如 北港"></div>
+            <div><button type="submit" class="btn-sm btn-add">查询</button></div>
+            <div><a class="btn-sm btn-secondary" href="route">重置</a></div>
+        </form>
+
         <table class="data-table">
             <tr><th>ID</th><th>航线名称</th><th>出发港</th><th>到达港</th><th>时长(分)</th><th>状态</th><th>操作</th></tr>
             <% for (Route r : list) { %>
@@ -48,6 +60,8 @@
                     <td><%= r.getDurationMin() %></td>
                     <td><%= "active".equals(r.getStatus()) ? "启用" : "停开" %></td>
                     <td>
+                        <a class="btn-sm btn-secondary"
+                           href="route?action=detail&id=<%= r.getId() %>">详情</a>
                         <button type="button" class="btn-sm btn-add edit-route"
                                 data-id="<%= r.getId() %>"
                                 data-name="<%= HtmlUtil.escape(r.getRouteName()) %>"
@@ -73,6 +87,7 @@
                 </tr>
             <% } %>
         </table>
+        <%@ include file="/WEB-INF/pagination.jspf" %>
         <p class="muted">说明：删除为逻辑删除（is_deleted=1），不会物理删除数据。航线名称+出发港+到达港不可重复。</p>
     </main>
 </div>

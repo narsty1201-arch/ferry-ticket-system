@@ -23,6 +23,58 @@ public class ShipDAO {
         return list;
     }
 
+    /** 管理员船舶总数，支持船名关键字。 */
+    public int countForAdmin(String keyword) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM ship WHERE is_deleted=0");
+        appendAdminFilter(sql, keyword);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bindAdminFilter(ps, keyword);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 管理员船舶分页。 */
+    public List<Ship> findForAdmin(String keyword, int page, int pageSize) {
+        List<Ship> list = new ArrayList<Ship>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT * FROM ship WHERE is_deleted=0");
+        appendAdminFilter(sql, keyword);
+        sql.append(" ORDER BY id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindAdminFilter(ps, keyword);
+            ps.setInt(idx++, (page - 1) * pageSize);
+            ps.setInt(idx, pageSize);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(map(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    private void appendAdminFilter(StringBuilder sql, String keyword) {
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            sql.append(" AND ship_name LIKE ?");
+        }
+    }
+
+    private int bindAdminFilter(PreparedStatement ps, String keyword) throws SQLException {
+        int idx = 1;
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            ps.setString(idx++, "%" + keyword.trim() + "%");
+        }
+        return idx;
+    }
+
     public Ship findById(int id) {
         String sql = "SELECT * FROM ship WHERE id = ? AND is_deleted = 0";
         try (Connection conn = DBUtil.getConnection();
@@ -106,6 +158,17 @@ public class ShipDAO {
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
+            return ps.executeUpdate();
+        }
+    }
+
+    /** 启用/停用船舶。 */
+    public int changeStatus(int id, String status) throws SQLException {
+        String sql = "UPDATE ship SET status=? WHERE id=? AND is_deleted=0";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, status);
+            ps.setInt(2, id);
             return ps.executeUpdate();
         }
     }

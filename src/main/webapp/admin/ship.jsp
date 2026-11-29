@@ -1,9 +1,14 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Ship,com.ferry.util.HtmlUtil,java.util.List" %>
+<%@ page import="com.ferry.entity.Ship,com.ferry.util.HtmlUtil,com.ferry.util.Page,java.util.List" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
-    List<Ship> list = (List<Ship>) request.getAttribute("list");
-    if (list == null) list = new java.util.ArrayList<Ship>();
+    Page<Ship> pageData = (Page<Ship>) request.getAttribute("pageData");
+    if (pageData == null) pageData = Page.empty(1, 10);
+    List<Ship> list = pageData.getItems();
+    String keyword = (String) request.getAttribute("keyword");
+    if (keyword == null) keyword = "";
+    String pageUrl = (String) request.getAttribute("pageUrl");
+    if (pageUrl == null) pageUrl = "ship?page=";
     String msg = (String) request.getAttribute("msg");
 %>
 <!DOCTYPE html>
@@ -40,6 +45,13 @@
             </div>
         </form>
 
+        <form class="form-row" method="get" action="ship">
+            <div><label>关键字（船名）</label>
+                <input name="keyword" value="<%= HtmlUtil.escape(keyword) %>" placeholder="如 海鸥号"></div>
+            <div><button type="submit" class="btn-sm btn-add">查询</button></div>
+            <div><a class="btn-sm btn-secondary" href="ship">重置</a></div>
+        </form>
+
         <table class="data-table">
             <tr><th>ID</th><th>船名</th><th>座位数</th><th>船型</th><th>描述</th><th>状态</th><th>操作</th></tr>
             <% for (Ship s : list) { %>
@@ -51,6 +63,14 @@
                     <td><%= HtmlUtil.escape(s.getDescription()) %></td>
                     <td><%= "active".equals(s.getStatus()) ? "启用" : "停用" %></td>
                     <td>
+                        <form class="inline-form" method="post" action="ship"
+                              onsubmit="return confirm('确定切换该船舶启停状态？')">
+                            <%@ include file="/WEB-INF/includes/csrf.jspf" %>
+                            <input type="hidden" name="action" value="status">
+                            <input type="hidden" name="id" value="<%= s.getId() %>">
+                            <input type="hidden" name="to" value="<%= HtmlUtil.escape(s.getStatus()) %>">
+                            <button class="btn-sm btn-toggle"><%= "active".equals(s.getStatus()) ? "停用" : "启用" %></button>
+                        </form>
                         <button type="button" class="btn-sm btn-add edit-ship"
                                 data-id="<%= s.getId() %>"
                                 data-name="<%= HtmlUtil.escape(s.getShipName()) %>"
@@ -68,6 +88,7 @@
                 </tr>
             <% } %>
         </table>
+        <%@ include file="/WEB-INF/pagination.jspf" %>
         <p class="muted">说明：新增船舶时会在一个事务里自动生成对应数量的船舶座位（ship_seat）。仍在用班次中的船舶不允许删除。</p>
     </main>
 </div>
