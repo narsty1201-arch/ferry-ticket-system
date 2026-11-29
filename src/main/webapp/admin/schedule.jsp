@@ -116,6 +116,7 @@
                     <td><%= HtmlUtil.escape(s.getStatus()) %></td>
                     <td>
                         <div class="op-group">
+                        <a class="btn-sm btn-secondary" href="schedule?action=detail&amp;id=<%= s.getId() %>">座位详情</a>
                         <% if ("待发布".equals(s.getStatus()) || "售票中".equals(s.getStatus())) { %>
                             <button type="button" class="btn-sm btn-add edit-schedule"
                                     data-id="<%= s.getId() %>"

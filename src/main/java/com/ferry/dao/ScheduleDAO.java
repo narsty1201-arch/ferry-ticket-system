@@ -1,6 +1,7 @@
 package com.ferry.dao;
 
 import com.ferry.entity.Schedule;
+import com.ferry.entity.SeatCell;
 import com.ferry.util.DBUtil;
 
 import java.math.BigDecimal;
@@ -71,6 +72,45 @@ public class ScheduleDAO {
             e.printStackTrace();
         }
         return list;
+    }
+
+    /** 查询单个未删除班次，联表带出航线、港口和船舶信息。 */
+    public Schedule findById(int id) {
+        String sql = "SELECT s.*, r.route_name, r.start_port, r.end_port, sh.ship_name "
+                   + "FROM schedule s "
+                   + "JOIN route r ON r.id=s.route_id "
+                   + "JOIN ship sh ON sh.id=s.ship_id "
+                   + "WHERE s.id=? AND s.is_deleted=0";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /** 查询某班次全部座位及状态，供管理员查看座位分布。 */
+    public List<SeatCell> findSeatMap(int scheduleId) {
+        List<SeatCell> cells = new ArrayList<SeatCell>();
+        String sql = "SELECT seat_no, seat_status FROM seat WHERE schedule_id=? "
+                   + "ORDER BY LEFT(seat_no,1), "
+                   + "TRY_CAST(SUBSTRING(seat_no,2,LEN(seat_no)) AS INT), seat_no";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, scheduleId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    cells.add(new SeatCell(rs.getString("seat_no"), rs.getString("seat_status")));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return cells;
     }
 
     /** 管理员班次列表总数，筛选条件与 findForAdmin 保持一致。 */

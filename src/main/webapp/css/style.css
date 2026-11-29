@@ -1323,6 +1323,40 @@ select {
 .rate-bar { display: inline-block; width: 90px; height: 8px; margin-right: 6px; overflow: hidden; border-radius: 6px; background: #e9edf4; vertical-align: middle; }
 .rate-bar i { display: block; height: 100%; border-radius: inherit; background: #48b06a; }
 .op-group { display: flex; flex-wrap: wrap; gap: 4px; }
+.detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0 0 18px;
+}
+.detail-head h2 { margin: 0; }
+.schedule-detail-kpis .kpi .muted { margin-top: 5px; font-size: 11px; }
+.schedule-seat-detail .cabin { max-width: 860px; }
+.seat-map-readonly .seat,
+.seat-map-readonly .seat.available:hover,
+.seat-map-readonly .seat.available:active {
+    border-color: #cfd7e5;
+    background: #fff;
+    color: var(--text-2);
+    cursor: default;
+    transform: none;
+}
+.seat-map-readonly .seat.sold,
+.seat-map-readonly .seat.sold:hover {
+    border-color: #dfe4ec;
+    background-color: #eef0f3;
+    background-image: repeating-linear-gradient(135deg, rgba(158, 167, 181, .25) 0 4px, rgba(255, 255, 255, 0) 4px 8px);
+    color: #9aa3b2;
+}
+.seat-map-readonly .seat.locked,
+.seat-map-readonly .seat.locked:hover {
+    border-color: #e4bd5b;
+    background: var(--lock-bg);
+    color: var(--lock);
+}
+.schedule-detail-actions { align-items: center; margin-top: 16px; }
 .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 16px 0; }
 .pager .page-link {
     display: inline-flex;

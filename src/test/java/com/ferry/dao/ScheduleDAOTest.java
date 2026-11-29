@@ -1,6 +1,7 @@
 package com.ferry.dao;
 
 import com.ferry.entity.Schedule;
+import com.ferry.entity.SeatCell;
 import com.ferry.util.DBUtil;
 import org.junit.After;
 import org.junit.Before;
@@ -223,6 +224,24 @@ public class ScheduleDAOTest {
         assertEquals(1, first.size());
         assertEquals(1, second.size());
         assertTrue(first.get(0).getDepartTime().before(second.get(0).getDepartTime()));
+    }
+
+    @Test
+    public void scheduleDetailLoadsRouteShipAndSeatDistribution() throws Exception {
+        Schedule detail = dao.findById(scheduleId);
+        assertTrue(detail != null);
+        assertEquals(routeId, detail.getRouteId());
+        assertEquals(shipId, detail.getShipId());
+        assertEquals("测试航线-" + tag, detail.getRouteName());
+        assertEquals("测试船舶-" + tag, detail.getShipName());
+        assertEquals("测试起点-" + tag, detail.getStartPort());
+
+        List<SeatCell> seats = dao.findSeatMap(scheduleId);
+        assertEquals(5, seats.size());
+        assertEquals("A1", seats.get(0).getSeatNo());
+        assertEquals("已售", seats.get(0).getStatus());
+        assertEquals("A2", seats.get(1).getSeatNo());
+        assertEquals("可售", seats.get(1).getStatus());
     }
 
     private Schedule schedule(Timestamp depart, int totalSeats) {

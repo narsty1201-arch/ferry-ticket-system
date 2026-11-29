@@ -5,6 +5,7 @@ import com.ferry.dao.ScheduleDAO;
 import com.ferry.dao.ShipDAO;
 import com.ferry.entity.Route;
 import com.ferry.entity.Schedule;
+import com.ferry.entity.SeatCell;
 import com.ferry.entity.Ship;
 import com.ferry.entity.User;
 import com.ferry.util.DateRange;
@@ -47,6 +48,10 @@ public class ScheduleServlet extends HttpServlet {
             throws ServletException, IOException {
         req.setCharacterEncoding("UTF-8");
         if (!isAdmin(req, resp)) return;
+        if ("detail".equals(trim(req.getParameter("action")))) {
+            loadDetailPage(req, resp);
+            return;
+        }
         loadListPage(req, resp, req.getParameter("msg"));
     }
 
@@ -299,6 +304,38 @@ public class ScheduleServlet extends HttpServlet {
                 + "&endDate=" + enc(range.endText())
                 + "&page=");
         req.getRequestDispatcher("/admin/schedule.jsp").forward(req, resp);
+    }
+
+    /** 加载班次详情与只读座位分布。 */
+    private void loadDetailPage(HttpServletRequest req, HttpServletResponse resp)
+            throws ServletException, IOException {
+        int id = parseInt(req.getParameter("id"));
+        if (id <= 0) {
+            redirect(req, resp, "班次参数不正确");
+            return;
+        }
+        dao.refreshExpired();
+        Schedule schedule = dao.findById(id);
+        if (schedule == null) {
+            redirect(req, resp, "班次不存在、已取消或已删除");
+            return;
+        }
+        List<SeatCell> seatMap = dao.findSeatMap(id);
+        int available = 0;
+        int locked = 0;
+        int sold = 0;
+        for (SeatCell cell : seatMap) {
+            if (cell.isAvailable()) available++;
+            else if ("锁定".equals(cell.getStatus())) locked++;
+            else if ("已售".equals(cell.getStatus())) sold++;
+        }
+        req.setAttribute("sched", schedule);
+        req.setAttribute("seatMap", seatMap);
+        req.setAttribute("availableCount", available);
+        req.setAttribute("lockedCount", locked);
+        req.setAttribute("soldCount", sold);
+        req.setAttribute("msg", req.getParameter("msg"));
+        req.getRequestDispatcher("/admin/schedule_detail.jsp").forward(req, resp);
     }
 
     private boolean isScheduleStatus(String status) {
