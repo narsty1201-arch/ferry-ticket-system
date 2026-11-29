@@ -235,6 +235,44 @@ public class OrderMultiTicketTest {
     }
 
     @Test
+    public void closedRouteBlocksBookingChangeAndRouteDeletion() throws Exception {
+        Order order = new Order();
+        order.setScheduleId(scheduleId);
+        order.setPassengerId(passengerId);
+        int orderId = orderDAO.lockAndCreate(order,
+                java.util.Collections.singletonList(ticket(seatIds.get(0), idCard(801))));
+        assertTrue(orderId > 0);
+        assertNull(orderDAO.pay(orderId));
+
+        int freeSeatId;
+        try (Connection conn = DBUtil.getConnection()) {
+            freeSeatId = insert(conn, "INSERT INTO seat(schedule_id,seat_no,seat_status) "
+                    + "OUTPUT INSERTED.id VALUES (?,?,N'可售')", scheduleId, "A9");
+            execute(conn, "UPDATE route SET status='closed' WHERE id=?", routeId);
+        }
+        try {
+            assertEquals(1, new RouteDAO().usedBySchedules(routeId));
+            assertEquals("目标班次所属航线或船舶已停用，不能改签",
+                    orderDAO.checkChange(orderId, scheduleId));
+            assertNull(orderDAO.change(orderId, scheduleId, freeSeatId, passengerId, "测试"));
+            assertEquals("可售", seatStatus(freeSeatId));
+            assertEquals(0, seatsForSchedule(orderDAO.findChangeSeatOptions()).size());
+
+            Order blocked = new Order();
+            blocked.setScheduleId(scheduleId);
+            blocked.setPassengerId(passengerId);
+            int result = orderDAO.lockAndCreate(blocked,
+                    java.util.Collections.singletonList(ticket(freeSeatId, idCard(802))));
+            assertEquals(-4, result);
+            assertEquals(1, orderCount());
+        } finally {
+            try (Connection conn = DBUtil.getConnection()) {
+                execute(conn, "UPDATE route SET status='active' WHERE id=?", routeId);
+            }
+        }
+    }
+
+    @Test
     public void checkInBeforeWindowRecordsFailureAndKeepsTicketPaid() throws Exception {
         Order order = new Order();
         order.setScheduleId(scheduleId);

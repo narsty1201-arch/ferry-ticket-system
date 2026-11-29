@@ -58,7 +58,13 @@ public class OrderDAO {
             conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
 
             // 1. 先锁班次，再按座位 ID 顺序锁座位，保证多票订单的加锁顺序一致。
-            String schedSql = "SELECT status, depart_time FROM schedule WITH (UPDLOCK, HOLDLOCK) WHERE id=? AND is_deleted=0";
+            String schedSql = "SELECT s.status, s.depart_time FROM schedule s "
+                            + "WITH (UPDLOCK, HOLDLOCK) "
+                            + "JOIN route r WITH (UPDLOCK, HOLDLOCK) ON r.id=s.route_id "
+                            + "JOIN ship sh WITH (UPDLOCK, HOLDLOCK) ON sh.id=s.ship_id "
+                            + "WHERE s.id=? AND s.is_deleted=0 "
+                            + "AND r.is_deleted=0 AND sh.is_deleted=0 "
+                            + "AND r.status='active' AND sh.status='active'";
             Timestamp newDepart = null;
             try (PreparedStatement ps = conn.prepareStatement(schedSql)) {
                 ps.setInt(1, o.getScheduleId());
@@ -745,9 +751,13 @@ public class OrderDAO {
         String sql = "SELECT o.status, o.schedule_id AS old_schedule_id, "
                    + "s.depart_time AS old_depart, ns.status AS new_status, "
                    + "ns.depart_time AS new_depart, "
+                   + "nr.status AS new_route_status, nr.is_deleted AS new_route_deleted, "
+                   + "nsh.status AS new_ship_status, nsh.is_deleted AS new_ship_deleted, "
                    + "(SELECT COUNT(*) FROM ticket t WHERE t.order_id=o.id) AS ticket_count "
                    + "FROM [order] o JOIN schedule s ON s.id=o.schedule_id "
-                   + "JOIN schedule ns ON ns.id=? WHERE o.id=?";
+                   + "JOIN schedule ns ON ns.id=? "
+                   + "JOIN route nr ON nr.id=ns.route_id "
+                   + "JOIN ship nsh ON nsh.id=ns.ship_id WHERE o.id=?";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, newScheduleId);
@@ -757,6 +767,11 @@ public class OrderDAO {
                 if (!"已支付".equals(rs.getString("status"))) return "只有已支付的订单可以改签";
                 if (rs.getInt("ticket_count") != 1) {
                     return "多票订单暂不支持改签，请整单退票后重新购买";
+                }
+                if (rs.getBoolean("new_route_deleted") || rs.getBoolean("new_ship_deleted")
+                        || !"active".equals(rs.getString("new_route_status"))
+                        || !"active".equals(rs.getString("new_ship_status"))) {
+                    return "目标班次所属航线或船舶已停用，不能改签";
                 }
                 Timestamp nd = rs.getTimestamp("new_depart");
                 Timestamp od = rs.getTimestamp("old_depart");
@@ -924,8 +939,13 @@ public class OrderDAO {
     /** 锁新班次并返回票价与发船时间；不存在、非“售票中”或已发船时返回 null。 */
     private TargetSchedule lockSellableSchedule(Connection conn, int newScheduleId)
             throws SQLException {
-        String sql = "SELECT status, price, depart_time FROM schedule "
-                   + "WITH (UPDLOCK, HOLDLOCK) WHERE id=? AND is_deleted=0";
+        String sql = "SELECT s.status, s.price, s.depart_time FROM schedule s "
+                   + "WITH (UPDLOCK, HOLDLOCK) "
+                   + "JOIN route r WITH (UPDLOCK, HOLDLOCK) ON r.id=s.route_id "
+                   + "JOIN ship sh WITH (UPDLOCK, HOLDLOCK) ON sh.id=s.ship_id "
+                   + "WHERE s.id=? AND s.is_deleted=0 "
+                   + "AND r.is_deleted=0 AND sh.is_deleted=0 "
+                   + "AND r.status='active' AND sh.status='active'";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, newScheduleId);
             try (ResultSet rs = ps.executeQuery()) {

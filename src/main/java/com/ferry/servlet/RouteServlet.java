@@ -36,9 +36,16 @@ public class RouteServlet extends HttpServlet {
         String action = req.getParameter("action");
         try {
             if ("delete".equals(action)) {
-                dao.logicDelete(parseInt(req.getParameter("id")));
-                resp.sendRedirect(req.getContextPath() + "/admin/route?msg="
-                        + enc("航线已删除（逻辑删除）"));
+                int id = parseInt(req.getParameter("id"));
+                int used = dao.usedBySchedules(id);
+                if (used > 0) {
+                    resp.sendRedirect(req.getContextPath() + "/admin/route?msg="
+                            + enc("该航线仍有 " + used + " 个班次记录（含历史班次），不能删除；可改为停用"));
+                } else {
+                    dao.logicDelete(id);
+                    resp.sendRedirect(req.getContextPath() + "/admin/route?msg="
+                            + enc("航线已删除（逻辑删除）"));
+                }
                 return;
             }
             if ("status".equals(action)) {

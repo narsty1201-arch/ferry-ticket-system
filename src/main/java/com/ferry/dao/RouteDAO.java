@@ -96,6 +96,22 @@ public class RouteDAO {
         }
     }
 
+    /**
+     * 某航线已被多少个未删除班次引用。
+     * 删除前校验失败必须抛出异常，不能返回 0，避免数据库异常时误删历史班次关联。
+     */
+    public int usedBySchedules(int routeId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM schedule WHERE route_id=? AND is_deleted=0";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, routeId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getInt(1);
+            }
+        }
+        return 0;
+    }
+
     /** 停开/启用航线 */
     public int changeStatus(int id, String status) throws SQLException {
         String sql = "UPDATE route SET status = ? WHERE id = ?";

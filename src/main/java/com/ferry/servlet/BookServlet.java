@@ -306,7 +306,9 @@ public class BookServlet extends HttpServlet {
     private Schedule findSchedule(int id) {
         String sql = "SELECT s.*, r.route_name, r.start_port, r.end_port, sh.ship_name "
                    + "FROM schedule s JOIN route r ON r.id=s.route_id JOIN ship sh ON sh.id=s.ship_id "
-                   + "WHERE s.id=? AND s.is_deleted=0";
+                   + "WHERE s.id=? AND s.is_deleted=0 "
+                   + "AND r.is_deleted=0 AND sh.is_deleted=0 "
+                   + "AND r.status='active' AND sh.status='active'";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
