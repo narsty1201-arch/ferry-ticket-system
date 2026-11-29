@@ -95,6 +95,10 @@ public class StatDAOTest {
         BigDecimal incomeAfter = money(dao.overview().get("total_income"));
         assertEquals("总净收入应只计入实收与未退部分",
                 new BigDecimal("130.00"), incomeAfter.subtract(incomeBefore));
+        Map<String, Object> recentOverview = dao.overview(
+                hoursFromNow(-24), hoursFromNow(24), routeId);
+        assertEquals("退票率应按成交订单中的已退票占比计算",
+                "50.0", recentOverview.get("refund_rate"));
 
         Map<String, Object> route = routeRow(null, null);
         assertNotNull(route);
@@ -152,6 +156,47 @@ public class StatDAOTest {
         Map<String, Object> ov = dao.overview(hoursFromNow(24), hoursFromNow(120), routeId);
         assertEquals("班次上座率应按座位数加权计算", "50.0", String.valueOf(ov.get("avg_load_rate")));
         assertEquals("2", ov.get("schedule_count"));
+    }
+
+    @Test
+    public void trendSupportsDayWeekMonthAndRefundRate() throws Exception {
+        int paidId = insertOrder("trend-paid", new BigDecimal("100.00"), "已支付",
+                BigDecimal.ZERO, null);
+        updateOrderTime(paidId, hoursFromNow(-48), null);
+        int refundedId = insertOrder("trend-refunded", new BigDecimal("160.00"), "已退票",
+                new BigDecimal("130.00"), "计划变化");
+        updateOrderTime(refundedId, hoursFromNow(-24), hoursFromNow(-2));
+
+        Timestamp start = hoursFromNow(-72);
+        Timestamp end = hoursFromNow(24);
+        List<Map<String, Object>> day = dao.trend(start, end, routeId, "day");
+        assertEquals(2, day.size());
+        assertEquals("1", day.get(0).get("ticket_count"));
+        assertEquals("0.0", day.get(0).get("refund_rate"));
+        assertEquals("100.0", day.get(1).get("refund_rate"));
+        assertEquals(1, dao.trend(start, end, routeId, "week").size());
+        assertEquals(1, dao.trend(start, end, routeId, "month").size());
+    }
+
+    @Test
+    public void routeRankingAndTimePeriodsUseWeightedOccupancy() throws Exception {
+        try (Connection conn = DBUtil.getConnection()) {
+            insert(conn, "INSERT INTO schedule"
+                    + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,"
+                    + "sold_seats,status,is_deleted) "
+                    + "OUTPUT INSERTED.id VALUES (?,?,?,?,100.00,30,28,N'售票中',0)",
+                    routeId, shipId, hoursFromNow(72), hoursFromNow(74));
+        }
+
+        List<Map<String, Object>> ranking = dao.routeLoadRanking(
+                hoursFromNow(24), hoursFromNow(120), routeId);
+        assertEquals(1, ranking.size());
+        assertEquals("50.0", ranking.get(0).get("rate"));
+
+        List<Map<String, Object>> periods = dao.timePeriodStats(
+                hoursFromNow(24), hoursFromNow(120), routeId);
+        assertEquals(1, periods.size());
+        assertEquals("50.0", periods.get(0).get("rate"));
     }
 
     @Test

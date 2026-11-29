@@ -66,8 +66,12 @@ public class StatServlet extends HttpServlet {
 
         java.sql.Timestamp start = range.startInclusive();
         java.sql.Timestamp end = range.endExclusive();
+        String granularity = normalizeGranularity(req.getParameter("granularity"));
         Map<String, Object> ov = dao.overview(start, end, routeId);
         List<Map<String, Object>> byRoute = dao.byRoute(start, end, routeId);
+        List<Map<String, Object>> trend = dao.trend(start, end, routeId, granularity);
+        List<Map<String, Object>> routeLoad = dao.routeLoadRanking(start, end, routeId);
+        List<Map<String, Object>> timePeriods = dao.timePeriodStats(start, end, routeId);
         List<Map<String, Object>> sellers = dao.sellerPerformance(start, end, routeId);
         List<Map<String, Object>> statusDist = dao.orderStatus(start, end, routeId);
         List<Map<String, Object>> refundReasons = dao.refundReasons(start, end, routeId);
@@ -76,7 +80,8 @@ public class StatServlet extends HttpServlet {
         if ("xlsx".equals(req.getParameter("format"))) {
             List<Map<String, Object>> bySchedule = dao.bySchedule(start, end, routeId);
             export(resp, u, startText, endText, routeId, routes,
-                    ov, byRoute, bySchedule, sellers, statusDist, refundReasons);
+                    granularity, ov, byRoute, trend, routeLoad, timePeriods, bySchedule,
+                    sellers, statusDist, refundReasons);
             return;
         }
 
@@ -89,11 +94,16 @@ public class StatServlet extends HttpServlet {
 
         req.setAttribute("ov", ov);
         req.setAttribute("byRoute", byRoute);
+        req.setAttribute("trend", trend);
+        req.setAttribute("routeLoad", routeLoad);
+        req.setAttribute("timePeriods", timePeriods);
+        req.setAttribute("granularity", granularity);
         req.setAttribute("schedulePageData", new Page<Map<String, Object>>(
                 bySchedule, schedulePage, schedulePageSize, scheduleTotal));
         req.setAttribute("schedulePageUrl", "stats?startDate=" + enc(startText)
                 + "&endDate=" + enc(endText)
-                + "&routeId=" + (routeId == null ? "" : routeId) + "&page=");
+                + "&routeId=" + (routeId == null ? "" : routeId)
+                + "&granularity=" + enc(granularity) + "&page=");
         req.setAttribute("sellers", sellers);
         req.setAttribute("statusDist", statusDist);
         req.setAttribute("refundReasons", refundReasons);
@@ -101,18 +111,22 @@ public class StatServlet extends HttpServlet {
         req.setAttribute("startDate", startText);
         req.setAttribute("endDate", endText);
         req.setAttribute("routeId", routeId);
+        req.setAttribute("granularity", granularity);
         req.setAttribute("filterError", filterError);
         req.setAttribute("exportUrl", "stats?format=xlsx&startDate=" + enc(startText)
                 + "&endDate=" + enc(endText)
-                + "&routeId=" + (routeId == null ? "" : routeId));
+                + "&routeId=" + (routeId == null ? "" : routeId)
+                + "&granularity=" + enc(granularity));
         req.getRequestDispatcher("/admin/stats.jsp").forward(req, resp);
     }
 
     private void export(HttpServletResponse resp, User user, String startText, String endText,
-            Integer routeId, List<Route> routes, Map<String, Object> ov,
-            List<Map<String, Object>> byRoute, List<Map<String, Object>> bySchedule,
-            List<Map<String, Object>> sellers, List<Map<String, Object>> statusDist,
-            List<Map<String, Object>> refundReasons) throws IOException {
+            Integer routeId, List<Route> routes, String granularity, Map<String, Object> ov,
+            List<Map<String, Object>> byRoute, List<Map<String, Object>> trend,
+            List<Map<String, Object>> routeLoad, List<Map<String, Object>> timePeriods,
+            List<Map<String, Object>> bySchedule, List<Map<String, Object>> sellers,
+            List<Map<String, Object>> statusDist, List<Map<String, Object>> refundReasons)
+            throws IOException {
         String routeLabel = "全部航线";
         if (routeId != null) {
             for (Route route : routes) {
@@ -132,7 +146,9 @@ public class StatServlet extends HttpServlet {
                 .row("开始日期", startText.isEmpty() ? "不限" : startText)
                 .row("结束日期", endText.isEmpty() ? "不限（结束日含当天）" : endText + "（含当天）")
                 .row("航线", routeLabel)
-                .row("统计口径", "营收/订单按下单时间；上座率按发船时间；退票原因按退款时间；检票数按检票时间");
+                .row("趋势粒度", granularityLabel(granularity))
+                .row("统计口径", "营收/订单按下单时间；上座率按发船时间；退票原因按退款时间；"
+                        + "检票数按检票时间");
 
         XlsxWriter.Sheet metrics = workbook.addSheet("核心指标");
         metrics.header("指标", "数值");
@@ -146,6 +162,41 @@ public class StatServlet extends HttpServlet {
         metric(metrics, "系统用户数", ov.get("user_count"));
         metric(metrics, "班次数", ov.get("schedule_count"));
         metric(metrics, "加权平均上座率%", ov.get("avg_load_rate"));
+        metric(metrics, "退票率%", ov.get("refund_rate"));
+
+        XlsxWriter.Sheet trendSheet = workbook.addSheet("趋势分析");
+        trendSheet.header("期间", "成交订单", "有效船票", "净营收", "退票单数",
+                "退款金额", "退票率%");
+        for (Map<String, Object> row : trend) {
+            trendSheet.row(text(row.get("period")),
+                    ExcelExportUtil.number(row.get("order_count")),
+                    ExcelExportUtil.number(row.get("ticket_count")),
+                    ExcelExportUtil.number(row.get("income")),
+                    ExcelExportUtil.number(row.get("refunded_orders")),
+                    ExcelExportUtil.number(row.get("refund_amount")),
+                    ExcelExportUtil.number(row.get("refund_rate")));
+        }
+
+        XlsxWriter.Sheet loadSheet = workbook.addSheet("航线上座率");
+        loadSheet.header("航线", "出发港", "到达港", "班次数", "总座位", "已售",
+                "加权上座率%");
+        for (Map<String, Object> row : routeLoad) {
+            loadSheet.row(text(row.get("route_name")), text(row.get("start_port")),
+                    text(row.get("end_port")), ExcelExportUtil.number(row.get("schedule_count")),
+                    ExcelExportUtil.number(row.get("total_seats")),
+                    ExcelExportUtil.number(row.get("sold_seats")),
+                    ExcelExportUtil.number(row.get("rate")));
+        }
+
+        XlsxWriter.Sheet periodSheet = workbook.addSheet("时段上座率");
+        periodSheet.header("时段", "班次数", "总座位", "已售", "加权上座率%");
+        for (Map<String, Object> row : timePeriods) {
+            periodSheet.row(text(row.get("period")),
+                    ExcelExportUtil.number(row.get("schedule_count")),
+                    ExcelExportUtil.number(row.get("total_seats")),
+                    ExcelExportUtil.number(row.get("sold_seats")),
+                    ExcelExportUtil.number(row.get("rate")));
+        }
 
         XlsxWriter.Sheet routeSheet = workbook.addSheet("航线统计");
         routeSheet.header("航线", "出发港", "到达港", "成交订单", "已检票订单",
@@ -224,6 +275,17 @@ public class StatServlet extends HttpServlet {
 
     private String joinError(String current, String extra) {
         return current == null || current.isEmpty() ? extra : current + "；" + extra;
+    }
+
+    private String normalizeGranularity(String value) {
+        String text = trim(value);
+        return "week".equals(text) || "month".equals(text) ? text : "day";
+    }
+
+    private String granularityLabel(String granularity) {
+        if ("week".equals(granularity)) return "按周";
+        if ("month".equals(granularity)) return "按月";
+        return "按日";
     }
 
     private String enc(String value) {

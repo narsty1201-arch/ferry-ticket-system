@@ -136,7 +136,15 @@ public class StatDAO {
            .append("CAST(SUM(s.sold_seats)*100.0/SUM(s.total_seats) AS DECIMAL(5,1)) ")
            .append("ELSE 0 END FROM schedule s WHERE s.is_deleted=0");
         appendScheduleFilter(sql, params, "s", f);
-        sql.append(") AS avg_load_rate");
+        sql.append(") AS avg_load_rate, ");
+
+        sql.append("(SELECT CASE WHEN COUNT(CASE WHEN ").append(BUSINESS_ORDER_STATUS)
+           .append(" THEN 1 END)>0 THEN CAST(COUNT(CASE WHEN o.status=N'已退票' THEN 1 END)")
+           .append("*100.0/COUNT(CASE WHEN ").append(BUSINESS_ORDER_STATUS)
+           .append(" THEN 1 END) AS DECIMAL(5,1)) ELSE 0 END ")
+           .append("FROM [order] o JOIN schedule s ON s.id=o.schedule_id WHERE 1=1");
+        appendOrderFilter(sql, params, "o", "s", f);
+        sql.append(") AS refund_rate");
 
         List<Map<String, Object>> rows = query(sql.toString(), params);
         return rows.isEmpty() ? new HashMap<String, Object>() : rows.get(0);
@@ -232,6 +240,100 @@ public class StatDAO {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    /** 日/周/月趋势：按订单下单时点聚合，票量取该批订单中的有效船票。 */
+    public List<Map<String, Object>> trend(Date start, Date endExclusive,
+            Integer routeId, String granularity) {
+        Filter f = new Filter(start, endExclusive, routeId);
+        String bucket = bucketExpression(granularity, "o.create_time");
+        List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder("WITH order_rows AS (")
+           .append("SELECT ").append(bucket).append(" AS bucket, o.status, ")
+           .append("o.total_amount, o.refund_amount FROM [order] o ")
+           .append("JOIN schedule s ON s.id=o.schedule_id WHERE 1=1");
+        appendOrderFilter(sql, params, "o", "s", f);
+        sql.append("), ticket_rows AS (SELECT ").append(bucket)
+           .append(" AS bucket, COUNT(*) AS ticket_count FROM ticket t ")
+           .append("JOIN [order] o ON o.id=t.order_id ")
+           .append("JOIN schedule s ON s.id=o.schedule_id WHERE ")
+           .append(ACTIVE_TICKET_STATUS);
+        appendOrderFilter(sql, params, "o", "s", f);
+        sql.append(" GROUP BY ").append(bucket).append(") ")
+           .append("SELECT CONVERT(varchar(10), o.bucket, 120) AS period, ")
+           .append("COUNT(CASE WHEN ").append(BUSINESS_ORDER_STATUS)
+           .append(" THEN 1 END) AS order_count, ")
+           .append("ISNULL(MAX(t.ticket_count),0) AS ticket_count, ")
+           .append("ISNULL(SUM(CASE ")
+           .append("WHEN o.status IN (N'已支付',N'已检票',N'已完成') THEN o.total_amount ")
+           .append("WHEN o.status=N'已退票' THEN o.total_amount-ISNULL(o.refund_amount,0) ")
+           .append("ELSE 0 END),0) AS income, ")
+           .append("COUNT(CASE WHEN o.status=N'已退票' THEN 1 END) AS refunded_orders, ")
+           .append("ISNULL(SUM(CASE WHEN o.status=N'已退票' ")
+           .append("THEN ISNULL(o.refund_amount,0) ELSE 0 END),0) AS refund_amount, ")
+           .append("CASE WHEN COUNT(CASE WHEN ").append(BUSINESS_ORDER_STATUS)
+           .append(" THEN 1 END)>0 THEN CAST(COUNT(CASE WHEN o.status=N'已退票' THEN 1 END)")
+           .append("*100.0/COUNT(CASE WHEN ").append(BUSINESS_ORDER_STATUS)
+           .append(" THEN 1 END) AS DECIMAL(5,1)) ELSE 0 END AS refund_rate ")
+           .append("FROM order_rows o LEFT JOIN ticket_rows t ON t.bucket=o.bucket ")
+           .append("GROUP BY o.bucket ORDER BY o.bucket");
+        return query(sql.toString(), params);
+    }
+
+    /** 航线平均上座率排名：按航线汇总座位数后计算加权上座率。 */
+    public List<Map<String, Object>> routeLoadRanking(Date start, Date endExclusive,
+            Integer routeId) {
+        Filter f = new Filter(start, endExclusive, routeId);
+        List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT r.route_name, r.start_port, r.end_port, ")
+           .append("COUNT(*) AS schedule_count, ISNULL(SUM(s.total_seats),0) AS total_seats, ")
+           .append("ISNULL(SUM(s.sold_seats),0) AS sold_seats, ")
+           .append("CASE WHEN ISNULL(SUM(s.total_seats),0)>0 THEN ")
+           .append("CAST(SUM(s.sold_seats)*100.0/SUM(s.total_seats) AS DECIMAL(5,1)) ")
+           .append("ELSE 0 END AS rate ")
+           .append("FROM schedule s JOIN route r ON r.id=s.route_id WHERE s.is_deleted=0");
+        appendScheduleFilter(sql, params, "s", f);
+        sql.append(" GROUP BY r.id, r.route_name, r.start_port, r.end_port")
+           .append(" HAVING ISNULL(SUM(s.total_seats),0)>0")
+           .append(" ORDER BY rate DESC, r.route_name");
+        return query(sql.toString(), params);
+    }
+
+    /** 早/午/晚时段上座率对比。 */
+    public List<Map<String, Object>> timePeriodStats(Date start, Date endExclusive,
+            Integer routeId) {
+        Filter f = new Filter(start, endExclusive, routeId);
+        List<Object> params = new ArrayList<Object>();
+        String period = "CASE WHEN DATEPART(HOUR,s.depart_time) BETWEEN 5 AND 11 "
+                + "THEN N'早班 05:00-11:59' "
+                + "WHEN DATEPART(HOUR,s.depart_time) BETWEEN 12 AND 17 "
+                + "THEN N'午班 12:00-17:59' "
+                + "ELSE N'晚班 18:00-次日04:59' END";
+        StringBuilder sql = new StringBuilder("SELECT ").append(period)
+           .append(" AS period, COUNT(*) AS schedule_count, ")
+           .append("ISNULL(SUM(s.total_seats),0) AS total_seats, ")
+           .append("ISNULL(SUM(s.sold_seats),0) AS sold_seats, ")
+           .append("CASE WHEN ISNULL(SUM(s.total_seats),0)>0 THEN ")
+           .append("CAST(SUM(s.sold_seats)*100.0/SUM(s.total_seats) AS DECIMAL(5,1)) ")
+           .append("ELSE 0 END AS rate FROM schedule s ")
+           .append("JOIN route r ON r.id=s.route_id WHERE s.is_deleted=0");
+        appendScheduleFilter(sql, params, "s", f);
+        sql.append(" GROUP BY ").append(period)
+           .append(" ORDER BY MIN(CASE WHEN DATEPART(HOUR,s.depart_time) BETWEEN 5 AND 11 ")
+           .append("THEN 1 WHEN DATEPART(HOUR,s.depart_time) BETWEEN 12 AND 17 ")
+           .append("THEN 2 ELSE 3 END)");
+        return query(sql.toString(), params);
+    }
+
+    private String bucketExpression(String granularity, String column) {
+        if ("week".equals(granularity)) {
+            return "DATEADD(WEEK, DATEDIFF(WEEK,0," + column + "),0)";
+        }
+        if ("month".equals(granularity)) {
+            return "DATEADD(MONTH, DATEDIFF(MONTH,0," + column + "),0)";
+        }
+        return "CAST(" + column + " AS date)";
     }
 
     /** 班次上座率分页；导出仍使用无分页的 bySchedule。 */

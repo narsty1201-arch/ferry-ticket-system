@@ -26,17 +26,28 @@
     @SuppressWarnings("unchecked")
     List<Map<String,Object>> refundReasons = (List<Map<String,Object>>) request.getAttribute("refundReasons");
     @SuppressWarnings("unchecked")
+    List<Map<String,Object>> trend = (List<Map<String,Object>>) request.getAttribute("trend");
+    @SuppressWarnings("unchecked")
+    List<Map<String,Object>> routeLoad = (List<Map<String,Object>>) request.getAttribute("routeLoad");
+    @SuppressWarnings("unchecked")
+    List<Map<String,Object>> timePeriods = (List<Map<String,Object>>) request.getAttribute("timePeriods");
+    @SuppressWarnings("unchecked")
     List<Route> routes = (List<Route>) request.getAttribute("routes");
     if (ov == null) ov = new java.util.HashMap<String,Object>();
     if (byRoute == null) byRoute = new java.util.ArrayList<Map<String,Object>>();
     if (sellers == null) sellers = new java.util.ArrayList<Map<String,Object>>();
     if (statusDist == null) statusDist = new java.util.ArrayList<Map<String,Object>>();
     if (refundReasons == null) refundReasons = new java.util.ArrayList<Map<String,Object>>();
+    if (trend == null) trend = new java.util.ArrayList<Map<String,Object>>();
+    if (routeLoad == null) routeLoad = new java.util.ArrayList<Map<String,Object>>();
+    if (timePeriods == null) timePeriods = new java.util.ArrayList<Map<String,Object>>();
     if (routes == null) routes = new java.util.ArrayList<Route>();
     String startDate = (String) request.getAttribute("startDate");
     String endDate = (String) request.getAttribute("endDate");
     String filterError = (String) request.getAttribute("filterError");
     Integer selectedRouteId = (Integer) request.getAttribute("routeId");
+    String granularity = (String) request.getAttribute("granularity");
+    if (granularity == null) granularity = "day";
     String exportUrl = (String) request.getAttribute("exportUrl");
     if (exportUrl == null) exportUrl = "stats?format=xlsx&startDate=&endDate=&routeId=";
     String pageUrl = (String) request.getAttribute("schedulePageUrl");
@@ -76,6 +87,13 @@
                     <% } %>
                 </select>
             </div>
+            <div><label>趋势粒度</label>
+                <select name="granularity">
+                    <option value="day" <%= "day".equals(granularity) ? "selected" : "" %>>按日</option>
+                    <option value="week" <%= "week".equals(granularity) ? "selected" : "" %>>按周</option>
+                    <option value="month" <%= "month".equals(granularity) ? "selected" : "" %>>按月</option>
+                </select>
+            </div>
             <div><button type="submit" class="btn-sm btn-add">应用筛选</button>
                 <a class="btn-sm btn-secondary" href="${pageContext.request.contextPath}/admin/stats">重置</a>
                 <a class="btn-sm btn-secondary" href="<%= h(exportUrl) %>">导出 Excel</a></div>
@@ -92,6 +110,93 @@
             <div class="card kpi"><div class="muted">退票订单</div><div class="kpi-num"><%= h(ov.get("refunded_orders")) %></div></div>
             <div class="card kpi"><div class="muted">退款金额</div><div class="kpi-num">￥<%= h(ov.get("refund_amount")) %></div></div>
             <div class="card kpi"><div class="muted">加权平均上座率</div><div class="kpi-num"><%= h(ov.get("avg_load_rate")) %>%</div></div>
+            <div class="card kpi"><div class="muted">退票率</div><div class="kpi-num"><%= h(ov.get("refund_rate")) %>%</div></div>
+        </div>
+
+        <div class="sec">
+            <h3>售票趋势（<%= "week".equals(granularity) ? "按周" : "month".equals(granularity) ? "按月" : "按日" %>）</h3>
+            <p class="muted">按下单时间分组；票量只统计该期间订单中的已支付/已检票船票，净营收已扣减退款。</p>
+            <table class="data-table">
+                <thead><tr><th>期间</th><th>成交订单</th><th>有效船票</th><th>净营收</th>
+                    <th>退票单数</th><th>退款金额</th><th>退票率</th></tr></thead>
+                <tbody>
+                <% if (trend.isEmpty()) { %>
+                <tr><td colspan="7" class="muted">所选条件下暂无趋势数据</td></tr>
+                <% } %>
+                <%
+                    double maxTrendTickets = 1;
+                    for (Map<String,Object> row : trend) {
+                        try {
+                            maxTrendTickets = Math.max(maxTrendTickets,
+                                    Double.parseDouble(String.valueOf(row.get("ticket_count"))));
+                        } catch (Exception ignored) {}
+                    }
+                    for (Map<String,Object> row : trend) {
+                        double tickets = 0;
+                        try { tickets = Double.parseDouble(String.valueOf(row.get("ticket_count"))); }
+                        catch (Exception ignored) {}
+                        double width = Math.min(100, tickets * 100 / maxTrendTickets);
+                %>
+                <tr><td><%= h(row.get("period")) %></td>
+                    <td><%= h(row.get("order_count")) %></td>
+                    <td><span class="rate-bar"><i style="width:<%= width %>%"></i></span> <%= h(row.get("ticket_count")) %></td>
+                    <td>￥<%= h(row.get("income")) %></td>
+                    <td><%= h(row.get("refunded_orders")) %></td>
+                    <td>￥<%= h(row.get("refund_amount")) %></td>
+                    <td><%= h(row.get("refund_rate")) %>%</td></tr>
+                <% } %>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="sec">
+            <h3>航线平均上座率排名</h3>
+            <p class="muted">按航线汇总班次座位数后计算加权上座率，避免不同船型等权平均造成偏差。</p>
+            <table class="data-table">
+                <thead><tr><th>航线</th><th>港口</th><th>班次数</th><th>总座位</th>
+                    <th>已售</th><th>加权上座率</th></tr></thead>
+                <tbody>
+                <% if (routeLoad.isEmpty()) { %>
+                <tr><td colspan="6" class="muted">所选条件下暂无航线上座率数据</td></tr>
+                <% } %>
+                <% for (Map<String,Object> row : routeLoad) {
+                    double rate = 0;
+                    try { rate = Double.parseDouble(String.valueOf(row.get("rate"))); }
+                    catch (Exception ignored) {}
+                %>
+                <tr><td><%= h(row.get("route_name")) %></td>
+                    <td><%= h(row.get("start_port")) %> → <%= h(row.get("end_port")) %></td>
+                    <td><%= h(row.get("schedule_count")) %></td>
+                    <td><%= h(row.get("total_seats")) %></td>
+                    <td><%= h(row.get("sold_seats")) %></td>
+                    <td><span class="rate-bar"><i style="width:<%= Math.min(100, rate) %>%"></i></span> <%= h(row.get("rate")) %>%</td></tr>
+                <% } %>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="sec">
+            <h3>早 / 午 / 晚时段上座率</h3>
+            <p class="muted">按发船小时分组，晚班包含 18:00 至次日 04:59。</p>
+            <table class="data-table">
+                <thead><tr><th>时段</th><th>班次数</th><th>总座位</th><th>已售</th><th>加权上座率</th></tr></thead>
+                <tbody>
+                <% if (timePeriods.isEmpty()) { %>
+                <tr><td colspan="5" class="muted">所选条件下暂无时段数据</td></tr>
+                <% } %>
+                <% for (Map<String,Object> row : timePeriods) {
+                    double rate = 0;
+                    try { rate = Double.parseDouble(String.valueOf(row.get("rate"))); }
+                    catch (Exception ignored) {}
+                %>
+                <tr><td><%= h(row.get("period")) %></td>
+                    <td><%= h(row.get("schedule_count")) %></td>
+                    <td><%= h(row.get("total_seats")) %></td>
+                    <td><%= h(row.get("sold_seats")) %></td>
+                    <td><span class="rate-bar"><i style="width:<%= Math.min(100, rate) %>%"></i></span> <%= h(row.get("rate")) %>%</td></tr>
+                <% } %>
+                </tbody>
+            </table>
         </div>
 
         <div class="sec">
