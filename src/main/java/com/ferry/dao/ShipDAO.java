@@ -110,8 +110,12 @@ public class ShipDAO {
         }
     }
 
-    /** 某船已被多少个未删除班次使用（删除前校验，任务书要求不能随便删在用数据） */
-    public int usedBySchedules(int shipId) {
+    /**
+     * 某船已被多少个未删除班次使用（删除前校验，任务书要求不能随便删在用数据）。
+     * 查询失败必须抛出异常，不能返回 0：否则数据库暂时不可用时会误判“没有班次在用”
+     * 而把船舶删掉。
+     */
+    public int usedBySchedules(int shipId) throws SQLException {
         String sql = "SELECT COUNT(*) FROM schedule WHERE ship_id=? AND is_deleted=0";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -119,8 +123,6 @@ public class ShipDAO {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return rs.getInt(1);
             }
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
         return 0;
     }
