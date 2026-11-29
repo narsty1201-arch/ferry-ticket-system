@@ -191,6 +191,26 @@ public class OrderPaymentAndCancelTest {
     }
 
     @Test
+    public void passengerPagingFiltersOwnOrdersAndKeywords() throws Exception {
+        createOrder("A2", "A2-order", new BigDecimal("120.00"),
+                "已支付", "已支付", "已售");
+        createOrder("A3", "A3-order", new BigDecimal("80.00"),
+                "已退票", "已退票", "可售");
+
+        assertEquals(3, orderDAO.countForPassenger(passengerId, "all", tag));
+        assertEquals(1, orderDAO.countForPassenger(passengerId, "已退票", tag));
+        assertEquals(1, orderDAO.countForPassenger(passengerId, "all", "A2-order"));
+        assertEquals(0, orderDAO.countForPassenger(passengerId + 100000, "all", tag));
+
+        List<Order> first = orderDAO.findForPassenger(passengerId, "all", tag, 1, 2);
+        List<Order> second = orderDAO.findForPassenger(passengerId, "all", tag, 2, 2);
+        assertEquals(2, first.size());
+        assertEquals(1, second.size());
+        for (Order order : first) assertEquals(passengerId, order.getPassengerId().intValue());
+        for (Order order : second) assertEquals(passengerId, order.getPassengerId().intValue());
+    }
+
+    @Test
     public void expiredPendingOrderWithReleasedSeatIsCanceled() throws Exception {
         update("UPDATE seat SET seat_status=N'可售', lock_time=NULL WHERE id=?", seatId);
 

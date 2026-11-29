@@ -1131,6 +1131,85 @@ public class OrderDAO {
         return list;
     }
 
+    /** 乘客：本人订单总数，筛选条件与列表完全一致。 */
+    public int countForPassenger(int passengerId, String status, String keyword) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM [order] o "
+              + "JOIN schedule s ON s.id=o.schedule_id "
+              + "JOIN route r ON r.id=s.route_id "
+              + "JOIN ship sh ON sh.id=s.ship_id WHERE o.passenger_id=? ");
+        appendPassengerOrderFilter(sql, status, keyword);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindPassengerOrderFilter(ps, passengerId, status, keyword);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 乘客：分页查询本人订单，支持状态和订单号/航线/船舶/乘船人关键字筛选。 */
+    public List<Order> findForPassenger(int passengerId, String status, String keyword,
+            int page, int pageSize) {
+        List<Order> list = new ArrayList<Order>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT o.*, s.depart_time, r.route_name, sh.ship_name, "
+              + "CASE WHEN o.status=N'待支付' THEN "
+              + "ISNULL(DATEDIFF(SECOND, GETDATE(), DATEADD(MINUTE,5,"
+              + "(SELECT MIN(se2.lock_time) FROM ticket t2 JOIN seat se2 ON se2.id=t2.seat_id "
+              + " WHERE t2.order_id=o.id))),0) ELSE 0 END AS lock_remain_seconds "
+              + "FROM [order] o "
+              + "JOIN schedule s ON s.id=o.schedule_id "
+              + "JOIN route r ON r.id=s.route_id "
+              + "JOIN ship sh ON sh.id=s.ship_id WHERE o.passenger_id=? ");
+        appendPassengerOrderFilter(sql, status, keyword);
+        sql.append("ORDER BY o.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindPassengerOrderFilter(ps, passengerId, status, keyword);
+            ps.setInt(idx++, (page - 1) * pageSize);
+            ps.setInt(idx, pageSize);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(map(rs));
+            }
+            attachTickets(conn, list);
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    private void appendPassengerOrderFilter(StringBuilder sql, String status, String keyword) {
+        if (status != null && !status.trim().isEmpty() && !"all".equals(status)) {
+            sql.append("AND o.status = ? ");
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            sql.append("AND (o.order_no LIKE ? OR r.route_name LIKE ? OR sh.ship_name LIKE ? "
+                     + "OR EXISTS (SELECT 1 FROM ticket t WHERE t.order_id=o.id "
+                     + "AND t.passenger_name LIKE ?)) ");
+        }
+    }
+
+    private int bindPassengerOrderFilter(PreparedStatement ps, int passengerId,
+            String status, String keyword) throws SQLException {
+        int idx = 1;
+        ps.setInt(idx++, passengerId);
+        if (status != null && !status.trim().isEmpty() && !"all".equals(status)) {
+            ps.setString(idx++, status.trim());
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            String kw = "%" + keyword.trim() + "%";
+            ps.setString(idx++, kw);
+            ps.setString(idx++, kw);
+            ps.setString(idx++, kw);
+            ps.setString(idx++, kw);
+        }
+        return idx;
+    }
+
     /** 售票员：本人经办订单总数，筛选条件与列表完全一致。 */
     public int countForSeller(int sellerId, String status, String keyword) {
         StringBuilder sql = new StringBuilder(
