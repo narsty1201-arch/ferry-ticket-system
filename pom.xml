@@ -26,6 +26,14 @@
       <artifactId>HikariCP</artifactId>
       <version>5.1.0</version>
     </dependency>
+    <!-- 二维码生成：运行期由 src/main/webapp/WEB-INF/lib 中的同名 jar 提供，
+         避免 Maven 打包 WAR 时重复放入两份。 -->
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>core</artifactId>
+      <version>3.5.3</version>
+      <scope>provided</scope>
+    </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-simple</artifactId>

@@ -3,6 +3,7 @@ package com.ferry.dao;
 import com.ferry.entity.Order;
 import com.ferry.entity.Ticket;
 import com.ferry.util.DBUtil;
+import com.ferry.util.QrPayload;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -157,6 +158,49 @@ public class OrderMultiTicketTest {
                 + "JOIN ticket t ON t.id=ci.ticket_id WHERE t.order_id=? AND ci.status=N'成功'", orderId));
         assertEquals(3, checkInDAO.findTicketDetails(order.getOrderNo()).size());
         assertNotNull(checkInDAO.checkIn(order.getOrderNo(), passengerId));
+    }
+
+    @Test
+    public void ticketQrTokensAreUniqueAndResolvable() throws Exception {
+        Order order = new Order();
+        order.setScheduleId(scheduleId);
+        order.setPassengerId(passengerId);
+        int orderId = orderDAO.lockAndCreate(order, tickets());
+        assertTrue(orderId > 0);
+        assertNull(orderDAO.pay(orderId));
+
+        List<Ticket> myTickets = orderDAO.findValidTicketsByPassenger(passengerId);
+        assertEquals(3, myTickets.size());
+
+        TicketQrDAO qrDAO = new TicketQrDAO();
+        java.util.Set<String> tokens = new java.util.HashSet<String>();
+        for (Ticket t : myTickets) {
+            assertNotNull("每张票都应有票码", t.getQrCode());
+            assertTrue(t.getQrCode(), t.getQrCode().startsWith("FT1-"));
+            assertTrue("票码不能重复：" + t.getQrCode(), tokens.add(t.getQrCode()));
+
+            TicketQrDAO.Resolved byToken = qrDAO.resolve(QrPayload.parse(t.getQrCode()));
+            assertNotNull(byToken);
+            assertEquals(order.getOrderNo(), byToken.getOrderNo());
+            assertEquals(t.getId(), byToken.getTicketId());
+            assertEquals(Integer.valueOf(passengerId), byToken.getOrderUserId());
+
+            TicketQrDAO.Resolved byLegacyId = qrDAO.resolve(
+                    QrPayload.parse("FERRY-" + t.getOrderNo() + "-" + t.getId()));
+            assertNotNull(byLegacyId);
+            assertEquals(t.getId(), byLegacyId.getTicketId());
+
+            String display = QrPayload.display(t.getQrCode(), t.getOrderNo(), t.getId());
+            assertEquals(t.getQrCode(), display);
+        }
+
+        for (int i = 1; i <= myTickets.size(); i++) {
+            TicketQrDAO.Resolved bySequence = qrDAO.resolve(
+                    QrPayload.parse("QR-" + order.getOrderNo() + "-" + i));
+            assertNotNull(bySequence);
+            assertEquals(myTickets.get(i - 1).getId(), bySequence.getTicketId());
+        }
+        assertNull(qrDAO.findByToken("FT1-NOTEXIST0000000"));
     }
 
     @Test

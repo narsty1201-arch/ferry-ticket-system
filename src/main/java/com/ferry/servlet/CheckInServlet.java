@@ -1,8 +1,10 @@
 package com.ferry.servlet;
 
 import com.ferry.dao.CheckInDAO;
+import com.ferry.dao.TicketQrDAO;
 import com.ferry.entity.User;
 import com.ferry.util.Page;
+import com.ferry.util.QrPayload;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -17,6 +19,7 @@ import java.util.Map;
 @WebServlet({"/seller/checkin", "/admin/checkin"})
 public class CheckInServlet extends HttpServlet {
     private final CheckInDAO dao = new CheckInDAO();
+    private final TicketQrDAO qrDAO = new TicketQrDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
@@ -48,21 +51,42 @@ public class CheckInServlet extends HttpServlet {
         if (!isSeller(req, resp)) return;
         HttpSession session = req.getSession();
         User u = (User) session.getAttribute("loginUser");
-        String orderNo = req.getParameter("orderNo");
-        if (orderNo == null || orderNo.trim().isEmpty()) {
-            resp.sendRedirect(req.getContextPath() + "/seller/checkin?msg=" + enc("请输入订单号"));
-            return;
-        }
-        orderNo = orderNo.trim();
+        String orderNo;
         Integer ticketId = null;
-        String ticketIdText = req.getParameter("ticketId");
-        if (ticketIdText != null && !ticketIdText.trim().isEmpty()) {
-            try {
-                ticketId = Integer.valueOf(ticketIdText.trim());
-            } catch (NumberFormatException e) {
+
+        String qrText = req.getParameter("qr");
+        if (qrText != null && !qrText.trim().isEmpty()) {
+            QrPayload payload = QrPayload.parse(qrText);
+            if (payload == null) {
                 resp.sendRedirect(req.getContextPath() + "/seller/checkin?msg="
-                        + enc("船票编号格式不正确"));
+                        + enc("检票失败：票码格式不正确，请重新扫描二维码"));
                 return;
+            }
+            TicketQrDAO.Resolved resolved = qrDAO.resolve(payload);
+            if (resolved == null) {
+                resp.sendRedirect(req.getContextPath() + "/seller/checkin?msg="
+                        + enc("检票失败：票码无效或船票不存在"));
+                return;
+            }
+            orderNo = resolved.getOrderNo();
+            ticketId = resolved.getTicketId();
+        } else {
+            orderNo = req.getParameter("orderNo");
+            if (orderNo == null || orderNo.trim().isEmpty()) {
+                resp.sendRedirect(req.getContextPath() + "/seller/checkin?msg="
+                        + enc("请扫描二维码，或输入订单号"));
+                return;
+            }
+            orderNo = orderNo.trim();
+            String ticketIdText = req.getParameter("ticketId");
+            if (ticketIdText != null && !ticketIdText.trim().isEmpty()) {
+                try {
+                    ticketId = Integer.valueOf(ticketIdText.trim());
+                } catch (NumberFormatException e) {
+                    resp.sendRedirect(req.getContextPath() + "/seller/checkin?msg="
+                            + enc("船票编号格式不正确"));
+                    return;
+                }
             }
         }
         String err = dao.checkIn(orderNo, ticketId, u.getId());

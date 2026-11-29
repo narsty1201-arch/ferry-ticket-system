@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Ticket,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Ticket,com.ferry.util.QrPayload,java.util.List,java.text.SimpleDateFormat" %>
 <%!
     private static String h(String value) {
         if (value == null) return "";
@@ -35,9 +35,8 @@
         <% } %>
 
         <% for (Ticket t : tickets) {
-            String qr = t.getQrCode();
-            if (qr == null || qr.trim().isEmpty()) qr = "FERRY-" + t.getOrderNo() + "-" + t.getId();
-            int seed = qr.hashCode();
+            String qr = QrPayload.display(t.getQrCode(), t.getOrderNo(), t.getId());
+            String qrSrc = qr.isEmpty() ? "" : ctx + "/ticket/qr?t=" + java.net.URLEncoder.encode(qr, "UTF-8");
             String status = t.getStatus() == null ? "已出票" : t.getStatus();
         %>
         <article class="e-ticket">
@@ -55,27 +54,14 @@
                 <div><span>票价</span><b>￥<%= t.getPrice() %></b></div>
             </div>
             <div class="e-ticket-qr">
-                <div class="qr-pattern" aria-label="票码 <%= h(qr) %>">
-                    <% for (int y = 0; y < 21; y++) {
-                           for (int x = 0; x < 21; x++) {
-                               boolean dark;
-                               if (x < 7 && y < 7) {
-                                   dark = x == 0 || x == 6 || y == 0 || y == 6 || (x >= 2 && x <= 4 && y >= 2 && y <= 4);
-                               } else if (x >= 14 && y < 7) {
-                                   int lx = x - 14;
-                                   dark = lx == 0 || lx == 6 || y == 0 || y == 6 || (lx >= 2 && lx <= 4 && y >= 2 && y <= 4);
-                               } else if (x < 7 && y >= 14) {
-                                   int ly = y - 14;
-                                   dark = x == 0 || x == 6 || ly == 0 || ly == 6 || (x >= 2 && x <= 4 && ly >= 2 && ly <= 4);
-                               } else {
-                                   dark = ((seed >>> ((x * 3 + y * 5) % 31)) & 1) == 1;
-                               }
-                    %><i class="<%= dark ? "on" : "" %>"></i><% } } %>
-                </div>
+                <% if (!qrSrc.isEmpty()) { %>
+                <img class="qr-img" src="<%= qrSrc %>" width="148" height="148"
+                     alt="船票二维码 <%= h(qr) %>">
+                <% } %>
                 <div class="qr-text">
-                    <span>检票票码</span>
+                    <span>检票二维码</span>
                     <b><%= h(qr) %></b>
-                    <small>检票台可输入订单号，系统会校验乘客、班次和检票时间。</small>
+                    <small>请在检票台扫描二维码，或报订单号。系统会校验乘客、班次和检票时间。</small>
                 </div>
             </div>
             <div class="e-ticket-foot">

@@ -4,6 +4,7 @@ import com.ferry.entity.Order;
 import com.ferry.entity.SeatCell;
 import com.ferry.entity.Ticket;
 import com.ferry.util.DBUtil;
+import com.ferry.util.QrCodeUtil;
 
 import java.math.BigDecimal;
 import java.sql.*;
@@ -187,8 +188,8 @@ public class OrderDAO {
                 }
             }
 
-            // 6. 插入船票（待支付），绑定锁定的座位
-            int ticketNo = 1;
+            // 6. 插入船票（待支付），绑定锁定的座位；每张票生成独立随机票码，
+            //    二维码只承载票务令牌，不包含姓名、身份证、手机号等隐私数据。
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO ticket(order_id,schedule_id,seat_id,passenger_name,id_card,passenger_phone,price,status,qr_code) "
                   + "VALUES (?,?,?,?,?,?,?,N'待支付',?)")) {
@@ -200,9 +201,8 @@ public class OrderDAO {
                     ps.setString(5, t.getIdCard());
                     ps.setString(6, t.getPassengerPhone());
                     ps.setBigDecimal(7, t.getPrice());
-                    ps.setString(8, "QR-" + orderNo + "-" + ticketNo);
+                    ps.setString(8, QrCodeUtil.newToken());
                     ps.addBatch();
-                    ticketNo++;
                 }
                 ps.executeBatch();
             } catch (SQLException e) {
@@ -1011,17 +1011,20 @@ public class OrderDAO {
         }
     }
 
-    /** 船票改绑新班次/座位/价格，订单同步班次和总价。 */
+    /**
+     * 船票改绑新班次/座位/价格，订单同步班次和总价。
+     * 票码标识“这张票”，改签不改变票的身份，因此保留原票码不清空、不重写；
+     * 旧实现会按订单和座位重算票码，导致同订单多票拿到相同的值。
+     */
     private void rebindTicketAndOrder(Connection conn, int orderId, int newScheduleId,
             int newSeatId, BigDecimal newPrice) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "UPDATE ticket SET schedule_id=?, seat_id=?, price=?, qr_code=? "
+                "UPDATE ticket SET schedule_id=?, seat_id=?, price=? "
               + "WHERE order_id=? AND status=N'已支付'")) {
             ps.setInt(1, newScheduleId);
             ps.setInt(2, newSeatId);
             ps.setBigDecimal(3, newPrice);
-            ps.setString(4, "QR-" + orderId + "-" + newSeatId);
-            ps.setInt(5, orderId);
+            ps.setInt(4, orderId);
             if (ps.executeUpdate() != 1) {
                 throw new SQLException("船票状态已变化，改签失败");
             }

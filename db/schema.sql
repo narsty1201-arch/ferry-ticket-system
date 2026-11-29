@@ -181,6 +181,12 @@ CREATE UNIQUE INDEX UX_ticket_active_person_sched
     WHERE status IN (N'待支付', N'已支付', N'已检票');
 GO
 
+-- 每张船票的二维码令牌全局唯一，避免扫码时定位到错误的船票。
+CREATE UNIQUE INDEX UX_ticket_qr
+    ON dbo.ticket(qr_code)
+    WHERE qr_code IS NOT NULL;
+GO
+
 CREATE TABLE dbo.check_in (
     id              INT IDENTITY(1,1) NOT NULL,
     ticket_id       INT           NOT NULL,
