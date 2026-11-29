@@ -1479,6 +1479,31 @@ public class OrderDAO {
         return null;
     }
 
+    /** 乘客订单详情：订单归属直接放进查询条件，避免先查后判造成越权。 */
+    public Order findByIdForPassenger(int id, int passengerId) {
+        String sql = "SELECT o.*, s.depart_time, r.route_name, r.start_port, r.end_port, "
+                   + "sh.ship_name "
+                   + "FROM [order] o JOIN schedule s ON s.id=o.schedule_id "
+                   + "JOIN route r ON r.id=s.route_id JOIN ship sh ON sh.id=s.ship_id "
+                   + "WHERE o.id=? AND o.passenger_id=?";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            ps.setInt(2, passengerId);
+            Order order = null;
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    order = map(rs);
+                }
+            }
+            if (order != null) attachTickets(conn, java.util.Collections.singletonList(order));
+            return order;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
     /**
      * 为订单列表批量装载船票明细，并把座位号、乘客姓名聚合成列表页可读文本。
      * 这样多票订单只占一行，不会被 JOIN ticket 放大成多行。
@@ -1902,6 +1927,8 @@ public class OrderDAO {
         try { o.setDepartTime(rs.getTimestamp("depart_time")); } catch (Exception ignored) { }
         try { o.setRouteName(rs.getString("route_name")); } catch (Exception ignored) { }
         try { o.setShipName(rs.getString("ship_name")); } catch (Exception ignored) { }
+        try { o.setStartPort(rs.getString("start_port")); } catch (Exception ignored) { }
+        try { o.setEndPort(rs.getString("end_port")); } catch (Exception ignored) { }
         try { o.setSeatNo(rs.getString("seat_no")); } catch (Exception ignored) { }
         try { o.setPassengerName(rs.getString("passenger_name")); } catch (Exception ignored) { }
         try { o.setLockRemainSeconds(Math.max(0, rs.getInt("lock_remain_seconds"))); } catch (Exception ignored) { }

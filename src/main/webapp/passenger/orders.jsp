@@ -40,8 +40,6 @@
 <div class="phone">
     <div class="phone-head"><span class="ico ico-orders"></span>我的订单</div>
     <div class="phone-body">
-        <a class="big-btn" href="${pageContext.request.contextPath}/passenger/tickets"
-           style="margin-bottom:12px"><span class="ico ico-ticket"></span>查看我的船票与检票票码</a>
         <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= h(msg) %></p><% } %>
         <form class="form-row" method="get" action="orders">
             <div><label>订单状态</label>
@@ -69,6 +67,13 @@
                        : (st.contains("取消")||st.contains("退票")) ? "cancel" : "";
             int lockRemain = Math.max(0, Math.min(300, o.getLockRemainSeconds()));
             String lockText = String.format("%02d:%02d", lockRemain / 60, lockRemain % 60);
+            boolean hasQrTicket = false;
+            for (Ticket ticket : o.getTickets()) {
+                if ("待检票".equals(ticket.getDisplayStatus())) {
+                    hasQrTicket = true;
+                    break;
+                }
+            }
         %>
         <div class="order">
             <div class="no">订单号 <%= h(o.getOrderNo()) %> <span class="st <%= cls %>"><%= h(st) %></span></div>
@@ -168,6 +173,13 @@
                 <div class="hint-small">可换同班次其他座位，或改到发船时间更晚的未截止班次</div>
             </form>
             <% } %>
+            <div class="ops">
+                <a class="btn-sm btn-secondary"
+                   href="${pageContext.request.contextPath}/passenger/orders/detail?id=<%= o.getId() %>">
+                    <span class="ico ico-ticket ico-sm"></span>
+                    <%= hasQrTicket ? "查看二维码" : "查看详情" %>
+                </a>
+            </div>
         </div>
         <% } %>
         <%@ include file="/WEB-INF/pagination.jspf" %>

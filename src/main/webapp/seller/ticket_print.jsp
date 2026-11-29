@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.PrivacyUtil,com.ferry.util.QrPayload,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.PrivacyUtil,java.util.List,java.text.SimpleDateFormat" %>
 <%!
     private static String h(Object value) {
         return HtmlUtil.escape(value);
@@ -53,8 +53,7 @@
     <% for (Ticket t : tickets) {
         String status = t.getDisplayStatus() == null ? "已出票" : t.getDisplayStatus();
         boolean canCheckIn = "待检票".equals(status);
-        String qr = canCheckIn ? QrPayload.display(t.getQrCode(), t.getOrderNo(), t.getId()) : "";
-        String qrSrc = qr.isEmpty() ? "" : ctx + "/ticket/qr?t=" + java.net.URLEncoder.encode(qr, "UTF-8");
+        String qrSrc = canCheckIn ? ctx + "/ticket/qr?ticketId=" + t.getId() : "";
     %>
     <article class="e-ticket">
         <div class="e-ticket-head">
@@ -79,10 +78,10 @@
         <% if (canCheckIn && !qrSrc.isEmpty()) { %>
         <div class="e-ticket-qr">
             <img class="qr-img" src="<%= qrSrc %>" width="148" height="148"
-                 alt="船票二维码 <%= h(qr) %>">
+                 alt="船票检票二维码">
             <div class="qr-text">
                 <span>检票二维码</span>
-                <b><%= h(qr) %></b>
+                <b>请向检票员出示此二维码</b>
                 <small>请在发船前 60 分钟至发船后 10 分钟内到检票台使用。每张票只能成功检票一次。</small>
             </div>
         </div>
@@ -94,7 +93,7 @@
         </div>
         <% } %>
         <div class="e-ticket-foot">
-            <span class="e-ticket-order">票号 <b><%= h(t.getQrCode()) %></b></span>
+            <span class="e-ticket-order">船票编号 <b><%= t.getId() %></b></span>
             <span>请携带有效身份证件按座位乘船</span>
         </div>
     </article>

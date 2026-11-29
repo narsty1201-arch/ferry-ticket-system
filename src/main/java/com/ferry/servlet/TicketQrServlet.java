@@ -13,7 +13,7 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
 
-/** 输出船票二维码 PNG：仅登录用户可访问，乘客只能查看自己订单下的票。 */
+/** 输出船票二维码 PNG：按角色校验订单归属，且只为仍可检票的船票生成。 */
 @WebServlet("/ticket/qr")
 public class TicketQrServlet extends HttpServlet {
     private final TicketQrDAO dao = new TicketQrDAO();
@@ -28,33 +28,49 @@ public class TicketQrServlet extends HttpServlet {
             return;
         }
 
-        QrPayload payload = QrPayload.parse(req.getParameter("t"));
-        if (payload == null) {
-            resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "票码格式不正确");
+        int ticketId = parsePositiveInt(req.getParameter("ticketId"));
+        if (ticketId <= 0) {
+            resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "船票参数不正确");
             return;
         }
-        TicketQrDAO.Resolved ticket = dao.resolve(payload);
-        if (ticket == null) {
+        TicketQrDAO.TicketAccess ticket = dao.findTicketAccess(ticketId);
+        if (!dao.canView(ticket, u.getRole(), u.getId())) {
             resp.sendError(HttpServletResponse.SC_NOT_FOUND, "船票不存在");
             return;
         }
-        if ("passenger".equals(u.getRole())
-                && (ticket.getOrderUserId() == null || ticket.getOrderUserId() != u.getId())) {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "无权查看该船票");
+        if (!dao.isQrAvailable(ticket)) {
+            resp.sendError(HttpServletResponse.SC_GONE, "该船票的检票二维码已失效");
+            return;
+        }
+
+        String payload = QrPayload.display(ticket.getQrCode(), ticket.getOrderNo(),
+                ticket.getTicketId());
+        if (payload.isEmpty()) {
+            resp.sendError(HttpServletResponse.SC_GONE, "该船票没有可用的检票二维码");
             return;
         }
 
         byte[] png;
         try {
-            png = QrCodeUtil.toPng(payload.getRaw(), 260);
+            png = QrCodeUtil.toPng(payload, 260);
         } catch (IOException e) {
             e.printStackTrace();
             resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "二维码生成失败");
             return;
         }
         resp.setContentType("image/png");
-        resp.setHeader("Cache-Control", "private, max-age=300");
+        resp.setHeader("Cache-Control", "private, no-store, max-age=0");
+        resp.setHeader("Pragma", "no-cache");
         resp.setContentLength(png.length);
         resp.getOutputStream().write(png);
+    }
+
+    private int parsePositiveInt(String value) {
+        try {
+            int parsed = Integer.parseInt(value == null ? "0" : value.trim());
+            return parsed > 0 ? parsed : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

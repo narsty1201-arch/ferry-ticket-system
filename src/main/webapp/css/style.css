@@ -1570,6 +1570,18 @@ select {
 .e-ticket-order { min-width: 0; overflow-wrap: anywhere; }
 .e-ticket-actions { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
 .e-ticket-foot a { color: var(--accent); font-weight: 650; }
+.detail-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.order-detail-summary { margin-bottom: 14px; }
+.detail-section-title {
+    margin: 18px 0 10px;
+    color: var(--text);
+    font-size: 16px;
+}
 
 /* ===== 底部导航 ===== */
 .tabbar {
@@ -1681,6 +1693,10 @@ select {
     body.ticket-print-page { background: #fff; }
     .ticket-print-page .print-wrap { max-width: none; padding: 0; }
     .ticket-print-page .print-toolbar { display: none !important; }
+    .order-detail-page .detail-toolbar,
+    .order-detail-page .order-detail-summary,
+    .order-detail-page .detail-section-title { display: none !important; }
+    .order-detail-page .phone-body { padding: 0; }
     body.admin,
     body.desk { background: #fff; }
     .app-topbar,

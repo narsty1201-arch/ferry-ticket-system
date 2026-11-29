@@ -22,7 +22,7 @@
         <h2>检票登船</h2>
         <div class="scan-box">
             <h3><span class="ico ico-ticket"></span>扫描船票二维码检票</h3>
-            <p class="muted">扫码枪对准乘客“我的船票”二维码，扫完按回车或点击确认即可；没有二维码时可手动输入订单号。检票窗口为发船前 60 分钟至发船后 10 分钟。</p>
+            <p class="muted">扫码枪对准乘客订单详情中的检票二维码，扫完按回车或点击确认即可；没有二维码时可手动输入订单号。检票窗口为发船前 60 分钟至发船后 10 分钟。</p>
             <% if (msg != null && !msg.isEmpty()) { %>
                 <div class="msg <%= msg.startsWith("检票失败") ? "err" : "ok" %>"><span class="ico ico-info ico-sm"></span><span><%= HtmlUtil.escape(msg) %></span></div>
             <% } %>

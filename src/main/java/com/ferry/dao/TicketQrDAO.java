@@ -7,7 +7,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 
 /** 按二维码票码定位船票与订单，供检票和二维码图片接口共用。 */
@@ -28,6 +30,88 @@ public class TicketQrDAO {
         public String getOrderNo() { return orderNo; }
         public int getTicketId() { return ticketId; }
         public Integer getOrderUserId() { return orderUserId; }
+    }
+
+    /** 二维码展示所需的票务状态与订单归属；不向页面暴露原始票码。 */
+    public static final class TicketAccess {
+        private final int ticketId;
+        private final String orderNo;
+        private final Integer orderUserId;
+        private final Integer sellerId;
+        private final String ticketStatus;
+        private final String qrCode;
+        private final Timestamp departTime;
+
+        TicketAccess(int ticketId, String orderNo, Integer orderUserId, Integer sellerId,
+                String ticketStatus, String qrCode, Timestamp departTime) {
+            this.ticketId = ticketId;
+            this.orderNo = orderNo;
+            this.orderUserId = orderUserId;
+            this.sellerId = sellerId;
+            this.ticketStatus = ticketStatus;
+            this.qrCode = qrCode;
+            this.departTime = departTime;
+        }
+
+        public int getTicketId() { return ticketId; }
+        public String getOrderNo() { return orderNo; }
+        public Integer getOrderUserId() { return orderUserId; }
+        public Integer getSellerId() { return sellerId; }
+        public String getTicketStatus() { return ticketStatus; }
+        public String getQrCode() { return qrCode; }
+        public Timestamp getDepartTime() { return departTime; }
+    }
+
+    public TicketAccess findTicketAccess(int ticketId) {
+        if (ticketId <= 0) return null;
+        String sql = "SELECT t.id AS ticket_id, t.status AS ticket_status, t.qr_code, "
+                   + "o.order_no, o.passenger_id, o.seller_id, s.depart_time "
+                   + "FROM ticket t "
+                   + "JOIN [order] o ON o.id=t.order_id "
+                   + "JOIN schedule s ON s.id=t.schedule_id "
+                   + "WHERE t.id=?";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, ticketId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return null;
+                Object passengerId = rs.getObject("passenger_id");
+                Object sellerId = rs.getObject("seller_id");
+                return new TicketAccess(
+                        rs.getInt("ticket_id"),
+                        rs.getString("order_no"),
+                        passengerId == null ? null : ((Number) passengerId).intValue(),
+                        sellerId == null ? null : ((Number) sellerId).intValue(),
+                        rs.getString("ticket_status"),
+                        rs.getString("qr_code"),
+                        rs.getTimestamp("depart_time"));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /** 乘客仅本人、售票员仅本人经办、管理员可查看；其他角色一律拒绝。 */
+    public boolean canView(TicketAccess ticket, String role, int userId) {
+        if (ticket == null || role == null) return false;
+        if ("admin".equals(role)) return true;
+        if ("passenger".equals(role)) {
+            return ticket.getOrderUserId() != null && ticket.getOrderUserId().intValue() == userId;
+        }
+        if ("seller".equals(role)) {
+            return ticket.getSellerId() != null && ticket.getSellerId().intValue() == userId;
+        }
+        return false;
+    }
+
+    /** 只有尚未发船且仍为“已支付”的船票才允许生成检票二维码。 */
+    public boolean isQrAvailable(TicketAccess ticket) {
+        return ticket != null
+                && "已支付".equals(ticket.getTicketStatus())
+                && ticket.getOrderNo() != null
+                && ticket.getDepartTime() != null
+                && ticket.getDepartTime().after(new Date());
     }
 
     /** 解析票码并定位船票；票码无效或不存在时返回 null。 */
