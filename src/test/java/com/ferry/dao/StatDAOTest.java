@@ -72,6 +72,7 @@ public class StatDAOTest {
                 execute(conn, "DELETE FROM seat WHERE schedule_id=?", scheduleId);
                 execute(conn, "DELETE FROM schedule WHERE id=?", scheduleId);
             }
+            if (routeId > 0) execute(conn, "DELETE FROM schedule WHERE route_id=?", routeId);
             if (shipId > 0) execute(conn, "DELETE FROM ship WHERE id=?", shipId);
             if (routeId > 0) execute(conn, "DELETE FROM route WHERE id=?", routeId);
             if (otherSellerId > 0) execute(conn, "DELETE FROM [user] WHERE id=?", otherSellerId);
@@ -108,6 +109,34 @@ public class StatDAOTest {
         assertEquals("1", seller.get("ticket_count"));
         assertEquals(0, new BigDecimal("130.00").compareTo(money(seller.get("total_amount"))));
         assertEquals(0, new BigDecimal("65.00").compareTo(money(seller.get("avg_amount"))));
+    }
+
+    @Test
+    public void scheduleListSupportsCountAndDatabasePaging() throws Exception {
+        try (Connection conn = DBUtil.getConnection()) {
+            insert(conn, "INSERT INTO schedule"
+                    + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,"
+                    + "sold_seats,status,is_deleted) "
+                    + "OUTPUT INSERTED.id VALUES (?,?,?,?,100.00,30,0,N'售票中',0)",
+                    routeId, shipId, hoursFromNow(72), hoursFromNow(74));
+            insert(conn, "INSERT INTO schedule"
+                    + "(route_id,ship_id,depart_time,arrive_time,price,total_seats,"
+                    + "sold_seats,status,is_deleted) "
+                    + "OUTPUT INSERTED.id VALUES (?,?,?,?,100.00,30,0,N'售票中',0)",
+                    routeId, shipId, hoursFromNow(96), hoursFromNow(98));
+        }
+
+        assertEquals(3, dao.countSchedules(null, null, routeId));
+        assertEquals(3, dao.bySchedule(null, null, routeId).size());
+        assertEquals(2, dao.countSchedules(hoursFromNow(60), hoursFromNow(120), routeId));
+
+        List<Map<String, Object>> first = dao.bySchedulePage(null, null, routeId, 1, 2);
+        List<Map<String, Object>> second = dao.bySchedulePage(null, null, routeId, 2, 2);
+        assertEquals(2, first.size());
+        assertEquals(1, second.size());
+        assertTrue("班次应按发船时间倒序分页",
+                String.valueOf(first.get(0).get("depart_time"))
+                        .compareTo(String.valueOf(second.get(0).get("depart_time"))) > 0);
     }
 
     @Test

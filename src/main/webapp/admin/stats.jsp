@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Route,java.util.List,java.util.Map" %>
+<%@ page import="com.ferry.entity.Route,com.ferry.util.Page,java.util.List,java.util.Map" %>
 <%!
     private String h(Object value) {
         return com.ferry.util.HtmlUtil.escape(value);
@@ -15,7 +15,10 @@
     @SuppressWarnings("unchecked")
     List<Map<String,Object>> byRoute = (List<Map<String,Object>>) request.getAttribute("byRoute");
     @SuppressWarnings("unchecked")
-    List<Map<String,Object>> bySchedule = (List<Map<String,Object>>) request.getAttribute("bySchedule");
+    Page<Map<String, Object>> pageData =
+            (Page<Map<String, Object>>) request.getAttribute("schedulePageData");
+    if (pageData == null) pageData = Page.empty(1, 20);
+    List<Map<String,Object>> bySchedule = pageData.getItems();
     @SuppressWarnings("unchecked")
     List<Map<String,Object>> sellers = (List<Map<String,Object>>) request.getAttribute("sellers");
     @SuppressWarnings("unchecked")
@@ -26,7 +29,6 @@
     List<Route> routes = (List<Route>) request.getAttribute("routes");
     if (ov == null) ov = new java.util.HashMap<String,Object>();
     if (byRoute == null) byRoute = new java.util.ArrayList<Map<String,Object>>();
-    if (bySchedule == null) bySchedule = new java.util.ArrayList<Map<String,Object>>();
     if (sellers == null) sellers = new java.util.ArrayList<Map<String,Object>>();
     if (statusDist == null) statusDist = new java.util.ArrayList<Map<String,Object>>();
     if (refundReasons == null) refundReasons = new java.util.ArrayList<Map<String,Object>>();
@@ -37,6 +39,8 @@
     Integer selectedRouteId = (Integer) request.getAttribute("routeId");
     String exportUrl = (String) request.getAttribute("exportUrl");
     if (exportUrl == null) exportUrl = "stats?format=xlsx&startDate=&endDate=&routeId=";
+    String pageUrl = (String) request.getAttribute("schedulePageUrl");
+    if (pageUrl == null) pageUrl = "stats?page=";
 %>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -110,7 +114,7 @@
         </div>
 
         <div class="sec">
-            <h3>各班次上座率与预警</h3>
+            <h3>各班次上座率与预警 <span class="muted" style="font-size:13px">共 <%= pageData.getTotal() %> 个班次</span></h3>
             <p class="muted">未来 24 小时内上座率低于 30% 标为“紧急”，48 小时内低于 60% 标为“关注”；已发船班次不触发预警。</p>
             <table class="data-table">
                 <thead><tr><th>班次</th><th>航线</th><th>发船</th><th>状态</th><th>总座位</th>
@@ -136,6 +140,7 @@
                 <% } %>
                 </tbody>
             </table>
+            <%@ include file="/WEB-INF/pagination.jspf" %>
         </div>
 
         <div class="sec">

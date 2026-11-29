@@ -6,6 +6,7 @@ import com.ferry.entity.Route;
 import com.ferry.entity.User;
 import com.ferry.util.DateRange;
 import com.ferry.util.ExcelExportUtil;
+import com.ferry.util.Page;
 import com.ferry.util.XlsxWriter;
 
 import javax.servlet.ServletException;
@@ -67,21 +68,32 @@ public class StatServlet extends HttpServlet {
         java.sql.Timestamp end = range.endExclusive();
         Map<String, Object> ov = dao.overview(start, end, routeId);
         List<Map<String, Object>> byRoute = dao.byRoute(start, end, routeId);
-        List<Map<String, Object>> bySchedule = dao.bySchedule(start, end, routeId);
         List<Map<String, Object>> sellers = dao.sellerPerformance(start, end, routeId);
         List<Map<String, Object>> statusDist = dao.orderStatus(start, end, routeId);
         List<Map<String, Object>> refundReasons = dao.refundReasons(start, end, routeId);
         List<Route> routes = routeDAO.findAll();
 
         if ("xlsx".equals(req.getParameter("format"))) {
+            List<Map<String, Object>> bySchedule = dao.bySchedule(start, end, routeId);
             export(resp, u, startText, endText, routeId, routes,
                     ov, byRoute, bySchedule, sellers, statusDist, refundReasons);
             return;
         }
 
+        int schedulePageSize = 20;
+        int scheduleTotal = dao.countSchedules(start, end, routeId);
+        int schedulePage = Page.clamp(Page.parse(req.getParameter("page"), 1),
+                scheduleTotal, schedulePageSize);
+        List<Map<String, Object>> bySchedule = dao.bySchedulePage(
+                start, end, routeId, schedulePage, schedulePageSize);
+
         req.setAttribute("ov", ov);
         req.setAttribute("byRoute", byRoute);
-        req.setAttribute("bySchedule", bySchedule);
+        req.setAttribute("schedulePageData", new Page<Map<String, Object>>(
+                bySchedule, schedulePage, schedulePageSize, scheduleTotal));
+        req.setAttribute("schedulePageUrl", "stats?startDate=" + enc(startText)
+                + "&endDate=" + enc(endText)
+                + "&routeId=" + (routeId == null ? "" : routeId) + "&page=");
         req.setAttribute("sellers", sellers);
         req.setAttribute("statusDist", statusDist);
         req.setAttribute("refundReasons", refundReasons);

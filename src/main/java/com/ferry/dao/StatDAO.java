@@ -194,8 +194,43 @@ public class StatDAO {
 
     public List<Map<String, Object>> bySchedule(Date start, Date endExclusive, Integer routeId) {
         Filter f = new Filter(start, endExclusive, routeId);
-        StringBuilder sql = new StringBuilder();
         List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = scheduleSelect(f, params);
+        sql.append(" ORDER BY s.depart_time DESC, s.id DESC");
+        return query(sql.toString(), params);
+    }
+
+    /** 班次上座率总数，用于后台分页。 */
+    public int countSchedules(Date start, Date endExclusive, Integer routeId) {
+        Filter f = new Filter(start, endExclusive, routeId);
+        List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) AS schedule_count FROM schedule s WHERE s.is_deleted=0");
+        appendScheduleFilter(sql, params, "s", f);
+        List<Map<String, Object>> rows = query(sql.toString(), params);
+        if (rows.isEmpty()) return 0;
+        try {
+            return Integer.parseInt(String.valueOf(rows.get(0).get("schedule_count")));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** 班次上座率分页；导出仍使用无分页的 bySchedule。 */
+    public List<Map<String, Object>> bySchedulePage(Date start, Date endExclusive,
+            Integer routeId, int page, int pageSize) {
+        Filter f = new Filter(start, endExclusive, routeId);
+        List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = scheduleSelect(f, params);
+        sql.append(" ORDER BY s.depart_time DESC, s.id DESC")
+           .append(" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        params.add(Math.max(0, page - 1) * Math.max(1, pageSize));
+        params.add(Math.max(1, pageSize));
+        return query(sql.toString(), params);
+    }
+
+    private StringBuilder scheduleSelect(Filter f, List<Object> params) {
+        StringBuilder sql = new StringBuilder();
         sql.append("SELECT s.id AS schedule_id, r.route_name, s.status, ")
            .append("CONVERT(varchar(16), s.depart_time, 120) AS depart_time, ")
            .append("s.total_seats, s.sold_seats, ISNULL(c.checked,0) AS checked, ")
@@ -218,8 +253,7 @@ public class StatDAO {
            .append(") c ON c.schedule_id=s.id ")
            .append("WHERE s.is_deleted=0");
         appendScheduleFilter(sql, params, "s", f);
-        sql.append(" ORDER BY s.depart_time DESC, s.id DESC");
-        return query(sql.toString(), params);
+        return sql;
     }
 
     /** 售票员业绩排名；销售额按订单创建时间，检票数按实际检票时间。 */
