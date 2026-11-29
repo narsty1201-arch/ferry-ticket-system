@@ -111,6 +111,24 @@ public class UserDAOTest {
     }
 
     @Test
+    public void findsUserByUsernameAndReturnsNullForMissing() throws Exception {
+        User user = new User();
+        user.setUsername(tag + "_lookup");
+        user.setPassword(hash("123456"));
+        user.setRole("seller");
+        user.setRealName("查询测试");
+        user.setPhone(nextPhone());
+        user.setIdCard("");
+        targetId = dao.insertManaged(user, operatorId);
+
+        User found = dao.findByUsername(user.getUsername());
+        assertNotNull(found);
+        assertEquals(targetId, found.getId());
+        assertEquals("查询测试", found.getRealName());
+        assertNull(dao.findByUsername(tag + "_missing"));
+    }
+
+    @Test
     public void duplicateUsernameRollsBackWithoutDuplicateAuditLog() throws Exception {
         User first = new User();
         first.setUsername(tag + "_duplicate");

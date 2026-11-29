@@ -13,11 +13,15 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.Date;
 
 /** 登录：校验账号密码 + 账号锁定 + 按角色跳转（照搬旧项目 LoginServlet 的套路） */
 @WebServlet("/login")
 public class LoginServlet extends HttpServlet {
+    private static final String CREDENTIAL_ERROR = "用户名或密码错误；连续错误 5 次将锁定 10 分钟";
+    private static final String DUMMY_HASH = PasswordUtil.hash("ferry-login-dummy");
+
     private final UserDAO userDAO = new UserDAO();
 
     @Override
@@ -32,16 +36,27 @@ public class LoginServlet extends HttpServlet {
         if (username.isEmpty() || password.isEmpty()) {
             error = "请输入用户名和密码";
         } else {
-            user = userDAO.findByUsername(username);
+            try {
+                user = userDAO.findByUsername(username);
+            } catch (SQLException e) {
+                e.printStackTrace();
+                resp.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                req.setAttribute("error", "登录服务暂时不可用，请稍后重试");
+                req.setAttribute("username", username);
+                req.getRequestDispatcher("/login.jsp").forward(req, resp);
+                return;
+            }
             if (user == null) {
-                error = "账号不存在";
+                PasswordUtil.verify(password, DUMMY_HASH);
+                userDAO.recordFail(username);
+                error = CREDENTIAL_ERROR;
+            } else if (!PasswordUtil.verify(password, user.getPassword())) {
+                userDAO.recordFail(username);
+                error = CREDENTIAL_ERROR;
             } else if ("disabled".equals(user.getStatus())) {
                 error = "账号已被禁用，请联系管理员";
             } else if (user.getLockUntil() != null && user.getLockUntil().after(new Date())) {
                 error = "密码错误次数过多，账号已锁定10分钟";
-            } else if (!PasswordUtil.verify(password, user.getPassword())) {
-                userDAO.recordFail(username);
-                error = "密码错误，剩余次数：" + Math.max(0, 5 - user.getFailCount() - 1);
             }
         }
 

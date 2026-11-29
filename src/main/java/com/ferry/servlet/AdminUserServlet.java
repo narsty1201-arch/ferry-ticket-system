@@ -77,8 +77,14 @@ public class AdminUserServlet extends HttpServlet {
         String password = trim(req.getParameter("password"));
         String confirm = trim(req.getParameter("confirmPassword"));
         String error = validate(formUser, true, password, confirm);
-        if (error == null && dao.findByUsername(formUser.getUsername()) != null) {
-            error = "用户名已存在";
+        if (error == null) {
+            try {
+                if (dao.findByUsername(formUser.getUsername()) != null) error = "用户名已存在";
+            } catch (SQLException e) {
+                e.printStackTrace();
+                forwardForm(req, resp, "add", formUser, "系统繁忙，请稍后重试");
+                return;
+            }
         }
         if (error != null) {
             forwardForm(req, resp, "add", formUser, error);

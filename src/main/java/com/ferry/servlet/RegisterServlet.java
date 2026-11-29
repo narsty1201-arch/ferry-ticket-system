@@ -11,6 +11,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.sql.SQLException;
 
 /** 乘客自助注册：用户名唯一、手机号11位、身份证18位，密码使用带盐 PBKDF2 保存 */
 @WebServlet("/register")
@@ -27,8 +28,13 @@ public class RegisterServlet extends HttpServlet {
         String idCard = ParamUtil.upperTrim(req, "idCard");
 
         String error = validate(username, password, realName, phone, idCard);
-        if (error == null && userDAO.findByUsername(username) != null) {
-            error = "用户名已存在";
+        if (error == null) {
+            try {
+                if (userDAO.findByUsername(username) != null) error = "用户名已存在";
+            } catch (SQLException e) {
+                e.printStackTrace();
+                error = "注册服务暂时不可用，请稍后重试";
+            }
         }
         if (error != null) {
             req.setAttribute("error", error);

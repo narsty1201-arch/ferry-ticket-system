@@ -12,8 +12,8 @@ import java.util.Map;
 /** 用户数据访问层：所有 SQL 集中在这里，Servlet 只负责调度 */
 public class UserDAO {
 
-    /** 按用户名查询（登录用） */
-    public User findByUsername(String username) {
+    /** 按用户名查询（登录/唯一性检查）；数据库异常交给调用方处理，不能伪装成账号不存在。 */
+    public User findByUsername(String username) throws SQLException {
         String sql = "SELECT * FROM [user] WHERE username = ?";
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -21,8 +21,6 @@ public class UserDAO {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return map(rs);
             }
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
         return null;
     }
