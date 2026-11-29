@@ -20,6 +20,8 @@ import java.util.Set;
  */
 public class ScheduleDAO {
 
+    private final NotificationDAO notificationDAO = new NotificationDAO();
+
     /**
      * 自动刷新过期班次状态（对标 12306 开车/到站状态流转）：
      * 已过发船时间且仍“售票中” → “已发船”；已过到达时间且“已发船” → “已完成”。
@@ -596,7 +598,10 @@ public class ScheduleDAO {
                 }
             }
 
-            // 3) 已支付/已检票订单：全额退款，并写资金流水
+            // 3) 受影响乘客写站内通知；必须在订单状态更新前区分待支付与已支付
+            notificationDAO.insertScheduleCancelled(conn, scheduleId);
+
+            // 4) 已支付/已检票订单：全额退款，并写资金流水
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO payment_log(order_id,order_no,type,amount,direction,remark) "
                   + "SELECT id, order_no, N'退票退款', total_amount, 'out', "
@@ -620,7 +625,7 @@ public class ScheduleDAO {
                 ps.executeUpdate();
             }
 
-            // 4) 船票状态跟随订单
+            // 5) 船票状态跟随订单
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE ticket SET status=N'已取消' "
                   + "WHERE schedule_id=? AND status=N'待支付'")) {
@@ -634,7 +639,7 @@ public class ScheduleDAO {
                 ps.executeUpdate();
             }
 
-            // 5) 座位恢复可售
+            // 6) 座位恢复可售
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE seat SET seat_status=N'可售', lock_time=NULL "
                   + "WHERE schedule_id=? AND seat_status<>N'可售'")) {
@@ -642,7 +647,7 @@ public class ScheduleDAO {
                 ps.executeUpdate();
             }
 
-            // 6) 班次逻辑删除
+            // 7) 班次逻辑删除
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE schedule SET is_deleted=1, status=N'已取消', sold_seats=0 WHERE id=?")) {
                 ps.setInt(1, scheduleId);

@@ -29,6 +29,7 @@ public class OrderPaymentAndCancelTest {
 
     private final OrderDAO orderDAO = new OrderDAO();
     private final ScheduleDAO scheduleDAO = new ScheduleDAO();
+    private final NotificationDAO notificationDAO = new NotificationDAO();
 
     private String tag;
     private String idCard;
@@ -65,6 +66,7 @@ public class OrderPaymentAndCancelTest {
     public void tearDown() throws Exception {
         try (Connection conn = DBUtil.getConnection()) {
             if (scheduleId > 0) {
+                execute(conn, "DELETE FROM notification WHERE schedule_id=?", scheduleId);
                 execute(conn, "DELETE FROM payment_log WHERE order_id IN "
                         + "(SELECT id FROM [order] WHERE schedule_id=?)", scheduleId);
                 execute(conn, "DELETE ci FROM check_in ci JOIN ticket t ON t.id=ci.ticket_id "
@@ -323,6 +325,11 @@ public class OrderPaymentAndCancelTest {
         assertEquals(0, unavailableSeatCount(scheduleId));
         assertEquals(2, refundLogCount(scheduleId));
         assertMoney(new BigDecimal("200.00"), refundLogAmount(scheduleId));
+        assertEquals(3, notificationDAO.countForUser(passengerId));
+        assertEquals(3, notificationDAO.countUnread(passengerId));
+        assertTrue(notificationContent(passengerId).contains("已取消"));
+        assertEquals(3, notificationDAO.markAllRead(passengerId));
+        assertEquals(0, notificationDAO.countUnread(passengerId));
     }
 
     @Test
@@ -434,6 +441,11 @@ public class OrderPaymentAndCancelTest {
 
     private BigDecimal refundAmount(int targetOrderId) throws SQLException {
         return queryBigDecimal("SELECT refund_amount FROM [order] WHERE id=?", targetOrderId);
+    }
+
+    private String notificationContent(int userId) throws SQLException {
+        return queryString("SELECT TOP 1 content FROM notification WHERE user_id=? "
+                + "ORDER BY id DESC", userId);
     }
 
     private String scheduleStatus(int targetScheduleId) throws SQLException {

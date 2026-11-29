@@ -6,6 +6,7 @@
     boolean __home = __navUri.endsWith("/passenger/home");
     boolean __schedules = __navUri.endsWith("/passenger/schedules") || __navUri.endsWith("/book");
     boolean __orders = __navUri.endsWith("/passenger/orders") || __navUri.endsWith("/passenger/tickets");
+    boolean __notices = __navUri.endsWith("/passenger/notifications");
     boolean __profile = __navUri.endsWith("/passenger/profile");
 %>
 <nav class="tabbar" aria-label="乘客端主导航">
@@ -17,6 +18,9 @@
     </a>
     <a class="tabbar-item <%= __orders ? "active" : "" %>" href="<%= __navCtx %>/passenger/orders">
         <span class="ico ico-ticket" aria-hidden="true"></span><span>订单</span>
+    </a>
+    <a class="tabbar-item <%= __notices ? "active" : "" %>" href="<%= __navCtx %>/passenger/notifications">
+        <span class="ico ico-info" aria-hidden="true"></span><span>消息</span>
     </a>
     <a class="tabbar-item <%= __profile ? "active" : "" %>" href="<%= __navCtx %>/passenger/profile">
         <span class="ico ico-user" aria-hidden="true"></span><span>我的</span>
