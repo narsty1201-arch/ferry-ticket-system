@@ -100,10 +100,27 @@ public class AuthFilterTest {
         assertEquals("passenger", attrs.get("role"));
     }
 
+    @Test
+    public void passwordResetInvalidatesExistingSession() throws Exception {
+        execute("UPDATE [user] SET password='new-test-password' WHERE id=?");
+        Map<String, Object> attrs = new HashMap<String, Object>();
+        attrs.put("loginUser", sessionUser("admin"));
+        SessionState session = new SessionState(attrs);
+        ResponseState response = new ResponseState();
+        ChainState chain = new ChainState();
+
+        filter.doFilter(request(session.proxy(), "/ferry/admin/home"), response.proxy(), chain.proxy());
+
+        assertTrue(session.isInvalidated());
+        assertFalse(chain.called);
+        assertEquals("/ferry/login.jsp?reason=password", response.redirect);
+    }
+
     private User sessionUser(String role) {
         User u = new User();
         u.setId(userId);
         u.setUsername(tag);
+        u.setPassword("test-password");
         u.setRole(role);
         u.setStatus("normal");
         u.setRealName("会话测试管理员");

@@ -69,6 +69,7 @@ public class ProfileServlet extends HttpServlet {
                 msg = "原密码不正确";
             } else {
                 boolean ok = dao.updatePassword(u.getId(), PasswordUtil.hash(newPwd));
+                if (ok) refreshSession(req, dao.findById(u.getId()));
                 msg = ok ? "密码已修改，下次登录请用新密码" : "密码修改失败";
             }
         } else {

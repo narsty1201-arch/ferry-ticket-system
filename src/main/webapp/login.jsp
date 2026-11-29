@@ -6,6 +6,7 @@
     if (username == null) username = "";
     boolean registered = "1".equals(request.getParameter("registered"));
     boolean disabled = "disabled".equals(request.getParameter("reason"));
+    boolean passwordChanged = "password".equals(request.getParameter("reason"));
 %>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -22,6 +23,7 @@
     <p class="subtitle">登录后进入对应的工作台</p>
     <% if (registered) { %><div class="msg ok"><span class="ico ico-check-circle ico-sm"></span><span>注册成功，请登录</span></div><% } %>
     <% if (disabled) { %><div class="msg err">账号已被停用，请联系管理员</div><% } %>
+    <% if (passwordChanged) { %><div class="msg err">密码已变更，请使用新密码重新登录</div><% } %>
     <% if (error != null) { %><div class="msg err"><%= HtmlUtil.escape(error) %></div><% } %>
     <form action="${pageContext.request.contextPath}/login" method="post">
         <%@ include file="/WEB-INF/includes/csrf.jspf" %>

@@ -76,6 +76,11 @@ public class AuthFilter implements Filter {
                 resp.sendRedirect(ctx + "/login.jsp?reason=disabled");
                 return;
             }
+            if (passwordChanged(u, latest)) {
+                s.invalidate();
+                resp.sendRedirect(ctx + "/login.jsp?reason=password");
+                return;
+            }
             refreshSession(s, latest);
             u = latest;
         }
@@ -109,5 +114,12 @@ public class AuthFilter implements Filter {
         session.setAttribute("userCard", user.getIdCard());
         session.setAttribute("userPhone", user.getPhone());
         session.setAttribute("role", user.getRole());
+    }
+
+    /** 密码摘要变化说明密码被本人或其他管理员重置，旧会话必须重新登录。 */
+    private boolean passwordChanged(User sessionUser, User latest) {
+        String oldHash = sessionUser.getPassword();
+        String newHash = latest.getPassword();
+        return oldHash != null && newHash != null && !oldHash.equals(newHash);
     }
 }
