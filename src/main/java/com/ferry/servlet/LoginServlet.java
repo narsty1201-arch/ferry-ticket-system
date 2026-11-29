@@ -3,6 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
 import com.ferry.util.CsrfUtil;
+import com.ferry.util.ParamUtil;
 import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
@@ -22,21 +23,26 @@ public class LoginServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        String username = req.getParameter("username").trim();
-        String password = req.getParameter("password").trim();
+        String username = ParamUtil.trim(req, "username");
+        String password = ParamUtil.trim(req, "password");
 
-        User user = userDAO.findByUsername(username);
+        User user = null;
         String error = null;
 
-        if (user == null) {
-            error = "账号不存在";
-        } else if ("disabled".equals(user.getStatus())) {
-            error = "账号已被禁用，请联系管理员";
-        } else if (user.getLockUntil() != null && user.getLockUntil().after(new Date())) {
-            error = "密码错误次数过多，账号已锁定10分钟";
-        } else if (!PasswordUtil.verify(password, user.getPassword())) {
-            userDAO.recordFail(username);
-            error = "密码错误，剩余次数：" + Math.max(0, 5 - user.getFailCount() - 1);
+        if (username.isEmpty() || password.isEmpty()) {
+            error = "请输入用户名和密码";
+        } else {
+            user = userDAO.findByUsername(username);
+            if (user == null) {
+                error = "账号不存在";
+            } else if ("disabled".equals(user.getStatus())) {
+                error = "账号已被禁用，请联系管理员";
+            } else if (user.getLockUntil() != null && user.getLockUntil().after(new Date())) {
+                error = "密码错误次数过多，账号已锁定10分钟";
+            } else if (!PasswordUtil.verify(password, user.getPassword())) {
+                userDAO.recordFail(username);
+                error = "密码错误，剩余次数：" + Math.max(0, 5 - user.getFailCount() - 1);
+            }
         }
 
         if (error != null) {

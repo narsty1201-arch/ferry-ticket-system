@@ -2,6 +2,7 @@ package com.ferry.servlet;
 
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
+import com.ferry.util.ParamUtil;
 import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
@@ -48,9 +49,9 @@ public class ProfileServlet extends HttpServlet {
         String msg;
 
         if ("info".equals(action)) {
-            String realName = req.getParameter("realName").trim();
-            String phone = req.getParameter("phone").trim();
-            String idCard = req.getParameter("idCard").trim();
+            String realName = ParamUtil.trim(req, "realName");
+            String phone = ParamUtil.trim(req, "phone");
+            String idCard = ParamUtil.trim(req, "idCard");
             if (!com.ferry.util.IdentityUtil.validName(realName)
                     || !com.ferry.util.IdentityUtil.validPhone(phone)
                     || (!idCard.isEmpty() && !com.ferry.util.IdentityUtil.validIdCard(idCard))) {
@@ -61,8 +62,8 @@ public class ProfileServlet extends HttpServlet {
                 msg = ok ? "资料已更新" : "资料更新失败";
             }
         } else if ("password".equals(action)) {
-            String oldPwd = req.getParameter("oldPassword").trim();
-            String newPwd = req.getParameter("newPassword").trim();
+            String oldPwd = ParamUtil.trim(req, "oldPassword");
+            String newPwd = ParamUtil.trim(req, "newPassword");
             if (newPwd.length() < 6) {
                 msg = "新密码至少6位";
             } else if (latest == null || !PasswordUtil.verify(oldPwd, latest.getPassword())) {

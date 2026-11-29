@@ -2,6 +2,7 @@ package com.ferry.servlet;
 
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
+import com.ferry.util.ParamUtil;
 import com.ferry.util.PasswordUtil;
 
 import javax.servlet.ServletException;
@@ -19,11 +20,11 @@ public class RegisterServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        String username = req.getParameter("username").trim();
-        String password = req.getParameter("password").trim();
-        String realName = req.getParameter("realName").trim();
-        String phone = req.getParameter("phone").trim();
-        String idCard = req.getParameter("idCard").trim().toUpperCase();
+        String username = ParamUtil.trim(req, "username");
+        String password = ParamUtil.trim(req, "password");
+        String realName = ParamUtil.trim(req, "realName");
+        String phone = ParamUtil.trim(req, "phone");
+        String idCard = ParamUtil.upperTrim(req, "idCard");
 
         String error = validate(username, password, realName, phone, idCard);
         if (error == null && userDAO.findByUsername(username) != null) {

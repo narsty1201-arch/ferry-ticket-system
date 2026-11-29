@@ -3,6 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.RouteDAO;
 import com.ferry.entity.Route;
 import com.ferry.entity.User;
+import com.ferry.util.ParamUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -65,9 +66,9 @@ public class RouteServlet extends HttpServlet {
         Route r = new Route();
         String idStr = req.getParameter("id");
         if (idStr != null && !idStr.trim().isEmpty()) r.setId(parseInt(idStr));
-        r.setRouteName(req.getParameter("routeName").trim());
-        r.setStartPort(req.getParameter("startPort").trim());
-        r.setEndPort(req.getParameter("endPort").trim());
+        r.setRouteName(ParamUtil.trim(req, "routeName"));
+        r.setStartPort(ParamUtil.trim(req, "startPort"));
+        r.setEndPort(ParamUtil.trim(req, "endPort"));
         r.setDurationMin(parseInt(req.getParameter("durationMin")));
         r.setDescription(req.getParameter("description"));
 

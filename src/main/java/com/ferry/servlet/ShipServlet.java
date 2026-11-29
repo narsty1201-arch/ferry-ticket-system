@@ -3,6 +3,7 @@ package com.ferry.servlet;
 import com.ferry.dao.ShipDAO;
 import com.ferry.entity.Ship;
 import com.ferry.entity.User;
+import com.ferry.util.ParamUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -57,7 +58,7 @@ public class ShipServlet extends HttpServlet {
         Ship s = new Ship();
         String idStr = req.getParameter("id");
         if (idStr != null && !idStr.trim().isEmpty()) s.setId(parseInt(idStr));
-        s.setShipName(req.getParameter("shipName").trim());
+        s.setShipName(ParamUtil.trim(req, "shipName"));
         s.setTotalSeats(parseInt(req.getParameter("totalSeats")));
         s.setShipType(req.getParameter("shipType"));
         s.setDescription(req.getParameter("description"));
