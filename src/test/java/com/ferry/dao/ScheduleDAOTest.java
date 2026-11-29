@@ -179,6 +179,26 @@ public class ScheduleDAOTest {
                 shipId, replacement.getId()));
     }
 
+    @Test
+    public void adminScheduleFilterUsesHalfOpenDatesAndPaging() throws Exception {
+        List<Schedule> schedules = new ArrayList<Schedule>();
+        schedules.add(schedule(hoursFromNow(72), 5));
+        schedules.add(schedule(hoursFromNow(96), 5));
+        assertEquals(2, dao.insertBatchWithSeats(schedules));
+
+        Timestamp start = hoursFromNow(70);
+        Timestamp end = hoursFromNow(100);
+        assertEquals(3, dao.countForAdmin(routeId, "all", null, null));
+        assertEquals(2, dao.countForAdmin(routeId, "售票中", start, end));
+        assertEquals(0, dao.countForAdmin(routeId, "已完成", start, end));
+
+        List<Schedule> first = dao.findForAdmin(routeId, "售票中", start, end, 1, 1);
+        List<Schedule> second = dao.findForAdmin(routeId, "售票中", start, end, 2, 1);
+        assertEquals(1, first.size());
+        assertEquals(1, second.size());
+        assertTrue(first.get(0).getDepartTime().before(second.get(0).getDepartTime()));
+    }
+
     private Schedule schedule(Timestamp depart, int totalSeats) {
         Schedule s = new Schedule();
         s.setId(scheduleId);

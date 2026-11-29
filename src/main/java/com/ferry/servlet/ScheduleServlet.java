@@ -7,6 +7,8 @@ import com.ferry.entity.Route;
 import com.ferry.entity.Schedule;
 import com.ferry.entity.Ship;
 import com.ferry.entity.User;
+import com.ferry.util.DateRange;
+import com.ferry.util.Page;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -239,11 +241,66 @@ public class ScheduleServlet extends HttpServlet {
     /** 加载列表页需要的数据：班次列表 + 航线/船舶下拉选项 */
     private void loadListPage(HttpServletRequest req, HttpServletResponse resp, String msg)
             throws ServletException, IOException {
-        req.setAttribute("list", dao.findAll());
+        String filterError = null;
+        Integer routeId = null;
+        String routeText = trim(req.getParameter("routeId"));
+        if (!routeText.isEmpty()) {
+            try {
+                int parsed = Integer.parseInt(routeText);
+                if (parsed > 0) routeId = parsed;
+                else filterError = "航线筛选参数不正确";
+            } catch (NumberFormatException e) {
+                filterError = "航线筛选参数不正确";
+            }
+        }
+
+        String status = trim(req.getParameter("status"));
+        if (status.isEmpty()) status = "all";
+        if (!"all".equals(status) && !isScheduleStatus(status)) {
+            filterError = joinError(filterError, "班次状态筛选参数不正确");
+            status = "all";
+        }
+
+        DateRange range = DateRange.parse(trim(req.getParameter("startDate")),
+                trim(req.getParameter("endDate")));
+        if (range.hasError()) {
+            filterError = joinError(filterError, range.error());
+            range = DateRange.all();
+        }
+
+        dao.refreshExpired();
+        int pageSize = 15;
+        int total = dao.countForAdmin(routeId, status,
+                range.startInclusive(), range.endExclusive());
+        int page = Page.clamp(Page.parse(req.getParameter("page"), 1), total, pageSize);
+        List<Schedule> list = dao.findForAdmin(routeId, status,
+                range.startInclusive(), range.endExclusive(), page, pageSize);
+        req.setAttribute("pageData", new Page<Schedule>(list, page, pageSize, total));
+        req.setAttribute("list", list);
         req.setAttribute("routes", routeDAO.findAll());
         req.setAttribute("ships", shipDAO.findAll());
         req.setAttribute("msg", msg);
+        req.setAttribute("filterError", filterError);
+        req.setAttribute("routeId", routeId);
+        req.setAttribute("status", status);
+        req.setAttribute("startDate", range.startText());
+        req.setAttribute("endDate", range.endText());
+        req.setAttribute("pageUrl", "schedule?routeId="
+                + (routeId == null ? "" : routeId)
+                + "&status=" + enc(status)
+                + "&startDate=" + enc(range.startText())
+                + "&endDate=" + enc(range.endText())
+                + "&page=");
         req.getRequestDispatcher("/admin/schedule.jsp").forward(req, resp);
+    }
+
+    private boolean isScheduleStatus(String status) {
+        return "待发布".equals(status) || "售票中".equals(status)
+                || "已发船".equals(status) || "已完成".equals(status);
+    }
+
+    private String joinError(String current, String extra) {
+        return current == null || current.isEmpty() ? extra : current + "；" + extra;
     }
 
     private boolean isAdmin(HttpServletRequest req, HttpServletResponse resp) throws IOException {

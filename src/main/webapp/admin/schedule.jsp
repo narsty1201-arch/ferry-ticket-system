@@ -1,14 +1,26 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Schedule,com.ferry.entity.Route,com.ferry.entity.Ship,com.ferry.util.HtmlUtil,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Schedule,com.ferry.entity.Route,com.ferry.entity.Ship,com.ferry.util.HtmlUtil,com.ferry.util.Page,java.util.List,java.text.SimpleDateFormat" %>
 <%
     if (session.getAttribute("loginUser") == null) { response.sendRedirect(request.getContextPath() + "/login.jsp"); return; }
-    List<Schedule> list = (List<Schedule>) request.getAttribute("list");
+    @SuppressWarnings("unchecked")
+    Page<Schedule> pageData = (Page<Schedule>) request.getAttribute("pageData");
+    if (pageData == null) pageData = Page.empty(1, 15);
+    List<Schedule> list = pageData.getItems();
     List<Route> routes = (List<Route>) request.getAttribute("routes");
     List<Ship> ships = (List<Ship>) request.getAttribute("ships");
-    if (list == null) list = new java.util.ArrayList<Schedule>();
     if (routes == null) routes = new java.util.ArrayList<Route>();
     if (ships == null) ships = new java.util.ArrayList<Ship>();
     String msg = (String) request.getAttribute("msg");
+    String filterError = (String) request.getAttribute("filterError");
+    Integer selectedRouteId = (Integer) request.getAttribute("routeId");
+    String status = (String) request.getAttribute("status");
+    if (status == null) status = "all";
+    String startDate = (String) request.getAttribute("startDate");
+    if (startDate == null) startDate = "";
+    String endDate = (String) request.getAttribute("endDate");
+    if (endDate == null) endDate = "";
+    String pageUrl = (String) request.getAttribute("pageUrl");
+    if (pageUrl == null) pageUrl = "schedule?page=";
     SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 %>
 <!DOCTYPE html>
@@ -27,6 +39,27 @@
         <div class="page-kicker"><span class="ico ico-calendar ico-sm"></span>运营计划</div>
         <h2>班次管理</h2>
         <% if (msg != null && !msg.isEmpty()) { %><p class="msg ok"><%= HtmlUtil.escape(msg) %></p><% } %>
+        <% if (filterError != null && !filterError.isEmpty()) { %><p class="msg err"><%= HtmlUtil.escape(filterError) %></p><% } %>
+
+        <form method="get" action="schedule">
+            <div class="form-row">
+                <div><label>航线</label><select name="routeId">
+                    <option value="">全部航线</option>
+                    <% for (Route r : routes) { %><option value="<%= r.getId() %>" <%= selectedRouteId != null && selectedRouteId.intValue() == r.getId() ? "selected" : "" %>><%= HtmlUtil.escape(r.getRouteName()) %></option><% } %>
+                </select></div>
+                <div><label>状态</label><select name="status">
+                    <option value="all" <%= "all".equals(status) ? "selected" : "" %>>全部状态</option>
+                    <option value="待发布" <%= "待发布".equals(status) ? "selected" : "" %>>待发布</option>
+                    <option value="售票中" <%= "售票中".equals(status) ? "selected" : "" %>>售票中</option>
+                    <option value="已发船" <%= "已发船".equals(status) ? "selected" : "" %>>已发船</option>
+                    <option value="已完成" <%= "已完成".equals(status) ? "selected" : "" %>>已完成</option>
+                </select></div>
+                <div><label>开始发船日期</label><input type="date" name="startDate" value="<%= HtmlUtil.escape(startDate) %>"></div>
+                <div><label>结束发船日期（含当天）</label><input type="date" name="endDate" value="<%= HtmlUtil.escape(endDate) %>"></div>
+                <div><button type="submit" class="btn-sm btn-add">筛选</button>
+                    <a class="btn-sm btn-secondary" href="schedule">重置</a></div>
+            </div>
+        </form>
 
         <form method="post" action="schedule">
             <%@ include file="/WEB-INF/includes/csrf.jspf" %>
@@ -125,6 +158,7 @@
                 </tr>
             <% } %>
         </table>
+        <%@ include file="/WEB-INF/pagination.jspf" %>
         <p class="muted">说明：创建班次时一个事务里自动初始化该船全部座位，到达时间按航线时长自动算。取消班次用事务完成退票+座位回滚+逻辑删除。同一艘船同一发船时间不允许重复班次。<br>
         批量生成最多 31 天、每天最多 12 个时间、单次最多 120 个班次；任一班次时间冲突或座位超容量时整批回滚。<br>
         状态流转：待发布 → 售票中 → 已发船 → 已完成。系统每 60 秒自动按发船/到达时间流转；这里也可手动强制切换（演示用）。恢复售票会在发船时间已过时被拒绝。置为完成会把已检票订单同步改为“已完成”。<br>

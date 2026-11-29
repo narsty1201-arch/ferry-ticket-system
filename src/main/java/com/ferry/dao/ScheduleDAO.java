@@ -71,6 +71,83 @@ public class ScheduleDAO {
         return list;
     }
 
+    /** 管理员班次列表总数，筛选条件与 findForAdmin 保持一致。 */
+    public int countForAdmin(Integer routeId, String status, Timestamp start, Timestamp end) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM schedule s WHERE s.is_deleted=0");
+        appendAdminScheduleFilter(sql, routeId, status, start, end);
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bindAdminScheduleFilter(ps, routeId, status, start, end);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    /** 管理员班次分页列表，按发船时间升序，支持航线、状态和自然日区间筛选。 */
+    public List<Schedule> findForAdmin(Integer routeId, String status,
+            Timestamp start, Timestamp end, int page, int pageSize) {
+        List<Schedule> list = new ArrayList<Schedule>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT s.*, r.route_name, r.start_port, r.end_port, sh.ship_name "
+              + "FROM schedule s "
+              + "JOIN route r ON r.id=s.route_id "
+              + "JOIN ship sh ON sh.id=s.ship_id "
+              + "WHERE s.is_deleted=0");
+        appendAdminScheduleFilter(sql, routeId, status, start, end);
+        sql.append(" ORDER BY s.depart_time, s.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = bindAdminScheduleFilter(ps, routeId, status, start, end);
+            ps.setInt(idx++, (page - 1) * pageSize);
+            ps.setInt(idx, pageSize);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(map(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    private void appendAdminScheduleFilter(StringBuilder sql, Integer routeId,
+            String status, Timestamp start, Timestamp end) {
+        if (routeId != null && routeId > 0) {
+            sql.append(" AND s.route_id=?");
+        }
+        if (hasText(status) && !"all".equals(status)) {
+            sql.append(" AND s.status=?");
+        }
+        if (start != null) {
+            sql.append(" AND s.depart_time >= ?");
+        }
+        if (end != null) {
+            sql.append(" AND s.depart_time < ?");
+        }
+    }
+
+    private int bindAdminScheduleFilter(PreparedStatement ps, Integer routeId,
+            String status, Timestamp start, Timestamp end) throws SQLException {
+        int idx = 1;
+        if (routeId != null && routeId > 0) {
+            ps.setInt(idx++, routeId);
+        }
+        if (hasText(status) && !"all".equals(status)) {
+            ps.setString(idx++, status.trim());
+        }
+        if (start != null) {
+            ps.setTimestamp(idx++, start);
+        }
+        if (end != null) {
+            ps.setTimestamp(idx++, end);
+        }
+        return idx;
+    }
+
     /**
      * 查询可购票班次，支持出发港、到达港和自然日筛选。
      * 空条件表示不限制；日期使用半开区间，避免对 DATETIME 做 CAST。
