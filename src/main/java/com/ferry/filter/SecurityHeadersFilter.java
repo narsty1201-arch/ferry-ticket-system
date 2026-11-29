@@ -25,6 +25,11 @@ public class SecurityHeadersFilter implements Filter {
         resp.setHeader("X-Frame-Options", "SAMEORIGIN");
         resp.setHeader("Referrer-Policy", "same-origin");
         resp.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        resp.setHeader("Content-Security-Policy",
+                "default-src 'self'; base-uri 'self'; object-src 'none'; "
+              + "frame-ancestors 'self'; form-action 'self'; "
+              + "img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+              + "script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'");
         chain.doFilter(request, response);
     }
 
