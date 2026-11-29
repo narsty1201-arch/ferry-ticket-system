@@ -818,12 +818,14 @@ public class OrderDAO {
                 conn.rollback();
                 return null;
             }
-            if (!lockSellableSeat(conn, newSeatId, newScheduleId)) {
+            // 与购票事务保持“先锁班次、再锁座位”的加锁顺序，避免并发购票与改签
+            // 分别持有班次锁和座位锁后互相等待。
+            TargetSchedule target = lockSellableSchedule(conn, newScheduleId);
+            if (target == null) {
                 conn.rollback();
                 return null;
             }
-            TargetSchedule target = lockSellableSchedule(conn, newScheduleId);
-            if (target == null) {
+            if (!lockSellableSeat(conn, newSeatId, newScheduleId)) {
                 conn.rollback();
                 return null;
             }
