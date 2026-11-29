@@ -1,10 +1,13 @@
 package com.ferry.servlet;
 
 import com.ferry.dao.UserDAO;
+import com.ferry.dao.RememberTokenDAO;
 import com.ferry.entity.User;
 import com.ferry.util.CsrfUtil;
 import com.ferry.util.ParamUtil;
 import com.ferry.util.PasswordUtil;
+import com.ferry.util.RememberMeUtil;
+import com.ferry.util.SessionUtil;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -23,6 +26,7 @@ public class LoginServlet extends HttpServlet {
     private static final String DUMMY_HASH = PasswordUtil.hash("ferry-login-dummy");
 
     private final UserDAO userDAO = new UserDAO();
+    private final RememberTokenDAO rememberTokenDAO = new RememberTokenDAO();
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp)
@@ -80,20 +84,25 @@ public class LoginServlet extends HttpServlet {
         if (old != null) old.invalidate();
         HttpSession session = req.getSession(true);
         CsrfUtil.rotate(session);
-        session.setAttribute("loginUser", user);
-        session.setAttribute("userId", user.getId());
-        session.setAttribute("userName", user.getRealName());
-        session.setAttribute("userCard", user.getIdCard());
-        session.setAttribute("userPhone", user.getPhone());
-        session.setAttribute("role", user.getRole());
+        SessionUtil.signIn(session, user);
+        updateRememberCookie(req, resp, user);
 
-        String ctx = req.getContextPath();
-        if ("admin".equals(user.getRole())) {
-            resp.sendRedirect(ctx + "/admin/home");
-        } else if ("seller".equals(user.getRole())) {
-            resp.sendRedirect(ctx + "/seller/home");
-        } else {
-            resp.sendRedirect(ctx + "/passenger/home");
+        resp.sendRedirect(req.getContextPath() + SessionUtil.homeOf(user.getRole()));
+    }
+
+    private void updateRememberCookie(HttpServletRequest req, HttpServletResponse resp, User user) {
+        String existing = RememberMeUtil.read(req);
+        if (existing != null) rememberTokenDAO.revoke(existing);
+        if (!"1".equals(req.getParameter("remember"))) {
+            RememberMeUtil.clear(req, resp);
+            return;
+        }
+        try {
+            String token = rememberTokenDAO.issue(user.getId(), user.getPassword());
+            RememberMeUtil.write(req, resp, token);
+        } catch (SQLException e) {
+            e.printStackTrace();
+            RememberMeUtil.clear(req, resp);
         }
     }
 }

@@ -132,6 +132,26 @@ CREATE TABLE dbo.user_admin_log (
 );
 GO
 
+CREATE TABLE dbo.remember_token (
+    id              INT IDENTITY(1,1) NOT NULL,
+    user_id         INT           NOT NULL,
+    token_hash      CHAR(64)      NOT NULL,
+    password_hash   VARCHAR(255)  NOT NULL,
+    expires_at      DATETIME      NOT NULL,
+    create_time     DATETIME      NOT NULL CONSTRAINT DF_remember_token_create DEFAULT (GETDATE()),
+    last_used_time  DATETIME      NULL,
+    CONSTRAINT PK_remember_token PRIMARY KEY (id),
+    CONSTRAINT UQ_remember_token_hash UNIQUE (token_hash),
+    CONSTRAINT CK_remember_token_expires CHECK (expires_at > create_time),
+    CONSTRAINT FK_remember_token_user FOREIGN KEY (user_id)
+        REFERENCES dbo.[user](id) ON DELETE CASCADE
+);
+GO
+
+CREATE INDEX IX_remember_token_user
+    ON dbo.remember_token(user_id, expires_at, id);
+GO
+
 CREATE TABLE dbo.[order] (
     id              INT IDENTITY(1,1) NOT NULL,
     order_no        VARCHAR(30)   NOT NULL,

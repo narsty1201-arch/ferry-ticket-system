@@ -1,7 +1,11 @@
 package com.ferry.filter;
 
+import com.ferry.dao.RememberTokenDAO;
 import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
+import com.ferry.util.CsrfUtil;
+import com.ferry.util.RememberMeUtil;
+import com.ferry.util.SessionUtil;
 
 import javax.servlet.*;
 import javax.servlet.annotation.WebFilter;
@@ -21,6 +25,7 @@ import java.util.Set;
 public class AuthFilter implements Filter {
 
     private final UserDAO userDAO = new UserDAO();
+    private final RememberTokenDAO rememberTokenDAO = new RememberTokenDAO();
 
     /** 无需登录即可访问的路径 */
     private static final Set<String> PUBLIC = new HashSet<>(Arrays.asList(
@@ -62,6 +67,10 @@ public class AuthFilter implements Filter {
         HttpSession s = req.getSession(false);
         User u = s == null ? null : (User) s.getAttribute("loginUser");
         if (u == null) {
+            u = autoLogin(req, resp);
+            s = req.getSession(false);
+        }
+        if (u == null) {
             resp.sendRedirect(ctx + "/login.jsp");
             return;
         }
@@ -81,7 +90,7 @@ public class AuthFilter implements Filter {
                 resp.sendRedirect(ctx + "/login.jsp?reason=password");
                 return;
             }
-            refreshSession(s, latest);
+            SessionUtil.signIn(s, latest);
             u = latest;
         }
 
@@ -102,18 +111,41 @@ public class AuthFilter implements Filter {
     }
 
     private String homeOf(String role) {
-        if ("admin".equals(role)) return "/admin/home";
-        if ("seller".equals(role)) return "/seller/home";
-        return "/passenger/home";
+        return SessionUtil.homeOf(role);
     }
 
-    private void refreshSession(HttpSession session, User user) {
-        session.setAttribute("loginUser", user);
-        session.setAttribute("userId", user.getId());
-        session.setAttribute("userName", user.getRealName());
-        session.setAttribute("userCard", user.getIdCard());
-        session.setAttribute("userPhone", user.getPhone());
-        session.setAttribute("role", user.getRole());
+    /** 会话过期但记住登录 Cookie 有效时，重建会话并轮换 CSRF 令牌。 */
+    private User autoLogin(HttpServletRequest req, HttpServletResponse resp) {
+        String rawToken = RememberMeUtil.read(req);
+        if (rawToken == null) return null;
+
+        RememberTokenDAO.TokenOwner owner;
+        try {
+            owner = rememberTokenDAO.find(rawToken);
+        } catch (java.sql.SQLException e) {
+            e.printStackTrace();
+            return null;
+        }
+        if (owner == null) {
+            RememberMeUtil.clear(req, resp);
+            return null;
+        }
+
+        User user = userDAO.findById(owner.getUserId());
+        if (user == null || !"normal".equals(user.getStatus())
+                || owner.getPasswordHash() == null
+                || !owner.getPasswordHash().equals(user.getPassword())) {
+            rememberTokenDAO.revoke(rawToken);
+            RememberMeUtil.clear(req, resp);
+            return null;
+        }
+
+        HttpSession old = req.getSession(false);
+        if (old != null) old.invalidate();
+        HttpSession session = req.getSession(true);
+        CsrfUtil.rotate(session);
+        SessionUtil.signIn(session, user);
+        return user;
     }
 
     /** 密码摘要变化说明密码被本人或其他管理员重置，旧会话必须重新登录。 */

@@ -29,6 +29,7 @@
         <%@ include file="/WEB-INF/includes/csrf.jspf" %>
         <label>用户名<input type="text" name="username" value="<%= HtmlUtil.escape(username) %>" required autofocus></label>
         <label>密码<input type="password" name="password" required></label>
+        <label class="remember-row"><input type="checkbox" name="remember" value="1"><span>7 天内自动登录</span></label>
         <button type="submit" class="btn-primary btn-block">登 录</button>
     </form>
     <p class="footer-link">还没有账号？<a href="register.jsp">乘客注册</a></p>

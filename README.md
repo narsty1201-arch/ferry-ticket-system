@@ -17,6 +17,7 @@
 - 多票订单暂不提供单票改签，需整单退票后重新购买，避免座位/差价拆分不一致。
 - 同一艘船的运营时段不能重叠；新增或编辑班次按“发船时间 < 已有到达时间且到达时间 > 已有发船时间”判断。已产生订单或已发船的班次不能编辑核心信息。
 - 安全基线：所有写请求校验会话级 CSRF Token；登录成功后重建会话并轮换令牌；页面输出统一 HTML 转义；退出和后台状态变更只接受 POST。
+- 记住登录：登录页可选 7 天自动登录；数据库只保存随机令牌与签发时密码摘要，不保存明文令牌；改密、禁用或主动退出后立即失效。
 - 响应安全头包含 `nosniff`、`SAMEORIGIN`、同源 Referrer 策略、受限权限策略和内容安全策略（CSP），默认只允许同源资源。
 - 会话权限实时跟随账号状态：管理员禁用或重置密码后旧会话立即失效，角色变更后下次请求即按新角色跳转。
 - 密码存储：新密码使用 PBKDF2（HMAC-SHA256，随机盐、12 万次迭代）；历史 MD5 账号在下次成功登录时自动升级，无需强制改密。
@@ -48,6 +49,7 @@ db/
     2026-11-29_password_pbkdf2.sql 密码字段扩容（配合 PBKDF2）
     2026-11-29_schedule_batch_unique.sql 班次筛选唯一索引（支持取消后重新排班）
     2026-11-29_notification.sql 取消班次站内通知表
+    2026-11-29_remember_login.sql 7 天记住登录令牌表
 src/main/java/com/ferry/
   dao/                       数据访问与事务
   entity/                    实体
@@ -86,6 +88,7 @@ db/migrations/2026-11-29_ticket_qr.sql
 db/migrations/2026-11-29_password_pbkdf2.sql
 db/migrations/2026-11-29_schedule_batch_unique.sql
 db/migrations/2026-11-29_notification.sql
+db/migrations/2026-11-29_remember_login.sql
 ```
 
 第二个脚本会把 `order.passenger_id` 改为可空，并按票面身份证把历史代客订单
@@ -117,6 +120,10 @@ db/migrations/2026-11-29_notification.sql
 
 第十个脚本新增 `notification` 表，用于管理员取消班次后向受影响乘客写入
 站内消息；只新增表和索引，不修改现有业务数据。
+
+第十一个脚本新增 `remember_token` 表，用于 7 天记住登录。表内只保存随机
+令牌摘要和签发时的密码摘要，不保存明文令牌；密码变更、账号禁用、令牌过期
+或主动退出后自动失效。
 
 ## 2. 配置数据库连接
 

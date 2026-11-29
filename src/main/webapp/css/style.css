@@ -190,6 +190,23 @@ button, input, select, textarea { font-family: inherit; }
     border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(46, 91, 255, .13);
 }
+.login-card .remember-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 18px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.login-card .remember-row input {
+    width: 16px;
+    min-height: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+}
 .footer-link { margin: 18px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
 .footer-link a { font-weight: 600; }
 .hint {

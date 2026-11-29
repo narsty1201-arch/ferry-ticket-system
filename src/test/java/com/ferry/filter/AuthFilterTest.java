@@ -1,12 +1,15 @@
 package com.ferry.filter;
 
+import com.ferry.dao.RememberTokenDAO;
 import com.ferry.entity.User;
 import com.ferry.util.DBUtil;
+import com.ferry.util.RememberMeUtil;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import javax.servlet.FilterChain;
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
@@ -21,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** 登录会话必须跟随账号最新状态，禁用/降级后不能继续使用旧权限。 */
@@ -56,10 +60,17 @@ public class AuthFilterTest {
     @After
     public void tearDown() throws Exception {
         if (userId <= 0) return;
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM [user] WHERE id=?")) {
-            ps.setInt(1, userId);
-            ps.executeUpdate();
+        try (Connection conn = DBUtil.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM remember_token WHERE user_id=?")) {
+                ps.setInt(1, userId);
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM [user] WHERE id=?")) {
+                ps.setInt(1, userId);
+                ps.executeUpdate();
+            }
         }
     }
 
@@ -116,6 +127,60 @@ public class AuthFilterTest {
         assertEquals("/ferry/login.jsp?reason=password", response.redirect);
     }
 
+    @Test
+    public void rememberTokenIsStoredAsHashAndCanBeRevoked() throws Exception {
+        RememberTokenDAO dao = new RememberTokenDAO();
+        String token = dao.issue(userId, "test-password");
+        assertNotNull(token);
+        assertTrue(token.length() >= 20);
+
+        RememberTokenDAO.TokenOwner owner = dao.find(token);
+        assertNotNull(owner);
+        assertEquals(userId, owner.getUserId());
+        assertEquals("test-password", owner.getPasswordHash());
+        assertEquals(0, queryInt(
+                "SELECT COUNT(*) FROM remember_token WHERE token_hash=?", token));
+        assertEquals(1, queryInt(
+                "SELECT COUNT(*) FROM remember_token WHERE user_id=?", userId));
+
+        dao.revoke(token);
+        assertNull(dao.find(token));
+    }
+
+    @Test
+    public void rememberCookieRecreatesSessionAfterTimeout() throws Exception {
+        String token = new RememberTokenDAO().issue(userId, "test-password");
+        RequestState request = new RequestState("/ferry/admin/home", token);
+        ResponseState response = new ResponseState();
+        ChainState chain = new ChainState();
+
+        filter.doFilter(request.proxy(), response.proxy(), chain.proxy());
+
+        assertTrue(chain.called);
+        assertNull(response.redirect);
+        Map<String, Object> attrs = request.sessionAttributes();
+        assertNotNull(attrs);
+        assertEquals("admin", attrs.get("role"));
+        User login = (User) attrs.get("loginUser");
+        assertNotNull(login);
+        assertEquals(userId, login.getId());
+    }
+
+    @Test
+    public void passwordChangeInvalidatesRememberCookie() throws Exception {
+        String token = new RememberTokenDAO().issue(userId, "test-password");
+        execute("UPDATE [user] SET password='changed-password' WHERE id=?");
+        RequestState request = new RequestState("/ferry/admin/home", token);
+        ResponseState response = new ResponseState();
+        ChainState chain = new ChainState();
+
+        filter.doFilter(request.proxy(), response.proxy(), chain.proxy());
+
+        assertFalse(chain.called);
+        assertEquals("/ferry/login.jsp", response.redirect);
+        assertNull(new RememberTokenDAO().find(token));
+    }
+
     private User sessionUser(String role) {
         User u = new User();
         u.setId(userId);
@@ -132,6 +197,16 @@ public class AuthFilterTest {
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
             ps.executeUpdate();
+        }
+    }
+
+    private int queryInt(String sql, Object... params) throws Exception {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) ps.setObject(i + 1, params[i]);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
         }
     }
 
@@ -158,6 +233,47 @@ public class AuthFilterTest {
         if (type == long.class) return 0L;
         if (type == float.class) return 0F;
         return 0D;
+    }
+
+    /** 可创建新会话并携带记住登录 Cookie 的请求代理。 */
+    private final class RequestState {
+        private final String uri;
+        private final String rememberToken;
+        private SessionState session;
+
+        private RequestState(String uri, String rememberToken) {
+            this.uri = uri;
+            this.rememberToken = rememberToken;
+        }
+
+        private HttpServletRequest proxy() {
+            return (HttpServletRequest) Proxy.newProxyInstance(
+                    AuthFilterTest.this.getClass().getClassLoader(),
+                    new Class<?>[]{HttpServletRequest.class},
+                    (proxy, method, args) -> {
+                        String name = method.getName();
+                        if ("getContextPath".equals(name)) return "/ferry";
+                        if ("getRequestURI".equals(name)) return uri;
+                        if ("getMethod".equals(name)) return "GET";
+                        if ("getCookies".equals(name)) {
+                            return rememberToken == null ? null
+                                    : new Cookie[]{new Cookie(RememberMeUtil.COOKIE_NAME, rememberToken)};
+                        }
+                        if ("getSession".equals(name)) {
+                            boolean create = args == null || args.length == 0
+                                    || Boolean.TRUE.equals(args[0]);
+                            if (create && (session == null || session.invalidated)) {
+                                session = new SessionState(new HashMap<String, Object>());
+                            }
+                            return session == null || session.invalidated ? null : session.proxy();
+                        }
+                        return defaultValue(method.getReturnType());
+                    });
+        }
+
+        private Map<String, Object> sessionAttributes() {
+            return session == null ? null : session.attributes;
+        }
     }
 
     /** 可变 Session 代理，记录 invalidate 是否被调用。 */

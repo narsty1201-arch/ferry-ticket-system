@@ -112,6 +112,7 @@ public class UserDAO {
                 conn.rollback();
                 return false;
             }
+            if (resetPassword) clearRememberTokens(conn, u.getId());
             writeAdminLog(conn, operatorId, u.getId(), "编辑",
                     "角色=" + u.getRole() + "；姓名=" + u.getRealName());
             if (resetPassword) {
@@ -148,6 +149,7 @@ public class UserDAO {
                 conn.rollback();
                 return false;
             }
+            if ("disabled".equals(status)) clearRememberTokens(conn, id);
             writeAdminLog(conn, operatorId, id, "disabled".equals(status) ? "禁用" : "启用",
                     "账号状态=" + ("disabled".equals(status) ? "禁用" : "正常"));
             conn.commit();
@@ -455,10 +457,20 @@ public class UserDAO {
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, encodedPassword);
             ps.setInt(2, id);
-            return ps.executeUpdate() > 0;
+            if (ps.executeUpdate() == 0) return false;
+            clearRememberTokens(conn, id);
+            return true;
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
+        }
+    }
+
+    private void clearRememberTokens(Connection conn, int userId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "DELETE FROM dbo.remember_token WHERE user_id=?")) {
+            ps.setInt(1, userId);
+            ps.executeUpdate();
         }
     }
 
