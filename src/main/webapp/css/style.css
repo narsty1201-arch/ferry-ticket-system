@@ -647,6 +647,46 @@ body.mobile { background: #eef2f8; }
 .mobile .op-refund:hover,
 .op-refund:hover { background: var(--surface-soft); }
 
+/* 订单卡片内的检票二维码入口：只在订单有效时出现，作为整张卡片的主动作 */
+.qr-ops { margin-top: 15px; }
+.btn-qr {
+    display: inline-flex;
+    flex: 1 1 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 50px;
+    padding: 12px 18px;
+    border-radius: var(--r-pill);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-press) 100%);
+    color: var(--accent-ink);
+    font-size: 15px;
+    font-weight: 750;
+    letter-spacing: .01em;
+    text-decoration: none;
+    box-shadow: 0 10px 22px rgba(37, 99, 235, .26);
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+.btn-qr .ico { width: 21px; height: 21px; }
+.btn-qr:hover { transform: translateY(-1px); box-shadow: 0 14px 26px rgba(37, 99, 235, .32); }
+.btn-qr:active { transform: translateY(0); }
+.qr-more {
+    margin-left: 2px;
+    color: var(--text-2);
+    font-size: 12px;
+    text-decoration: underline;
+}
+.qr-more:hover { color: var(--accent-press); }
+.qr-state {
+    display: inline-flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+}
+.qr-state .ico { color: var(--muted); }
+
 .pay-panel {
     margin-top: 13px;
     padding: 12px 14px;

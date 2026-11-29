@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.Page,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.Page,com.ferry.util.TicketQrPolicy,java.util.List,java.text.SimpleDateFormat" %>
 <%!
     private static String h(Object value) {
         return HtmlUtil.escape(value);
@@ -69,9 +69,26 @@
             String lockText = String.format("%02d:%02d", lockRemain / 60, lockRemain % 60);
             boolean hasQrTicket = false;
             for (Ticket ticket : o.getTickets()) {
-                if ("待检票".equals(ticket.getDisplayStatus())) {
+                if (TicketQrPolicy.canShow(st, ticket.getStatus(), ticket.getScheduleStatus(),
+                        ticket.getDepartTime(), new java.util.Date())) {
                     hasQrTicket = true;
                     break;
+                }
+            }
+            String qrStateHint = null;
+            if (!hasQrTicket) {
+                if ("待支付".equals(st)) {
+                    qrStateHint = "支付成功后即可查看检票二维码";
+                } else if (st.contains("退票")) {
+                    qrStateHint = "已退票，检票二维码已失效";
+                } else if ("已完成".equals(st)) {
+                    qrStateHint = "订单已完成，检票二维码已失效";
+                } else if ("已检票".equals(st)) {
+                    qrStateHint = "已检票，检票二维码已失效";
+                } else if (st.contains("取消")) {
+                    qrStateHint = "订单已取消，检票二维码已失效";
+                } else if ("已支付".equals(st)) {
+                    qrStateHint = "班次已发船，检票二维码已失效";
                 }
             }
         %>
@@ -173,12 +190,22 @@
                 <div class="hint-small">可换同班次其他座位，或改到发船时间更晚的未截止班次</div>
             </form>
             <% } %>
-            <div class="ops">
-                <a class="btn-sm btn-secondary"
+            <div class="ops qr-ops">
+                <% if (hasQrTicket) { %>
+                <a class="btn-qr"
                    href="${pageContext.request.contextPath}/passenger/orders/detail?id=<%= o.getId() %>">
-                    <span class="ico ico-ticket ico-sm"></span>
-                    <%= hasQrTicket ? "查看二维码" : "查看详情" %>
+                    <span class="ico ico-ticket" aria-hidden="true"></span>
+                    <span>查看检票二维码</span>
                 </a>
+                <a class="qr-more"
+                   href="${pageContext.request.contextPath}/passenger/orders/detail?id=<%= o.getId() %>">订单详情</a>
+                <% } else { %>
+                <% if (qrStateHint != null) { %>
+                <span class="qr-state"><span class="ico ico-info ico-sm" aria-hidden="true"></span><%= h(qrStateHint) %></span>
+                <% } %>
+                <a class="btn-sm btn-secondary"
+                   href="${pageContext.request.contextPath}/passenger/orders/detail?id=<%= o.getId() %>">查看详情</a>
+                <% } %>
             </div>
         </div>
         <% } %>

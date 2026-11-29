@@ -131,7 +131,7 @@ public class PassengerOrderAccessTest {
     }
 
     @Test
-    public void qrBecomesUnavailableAfterCheckInOrDeparture() throws Exception {
+    public void qrBecomesUnavailableAfterCheckInOrCheckInWindowCloses() throws Exception {
         try (Connection conn = DBUtil.getConnection()) {
             execute(conn, "UPDATE ticket SET status=N'已检票' WHERE id=?", ticketId);
         }
@@ -142,7 +142,14 @@ public class PassengerOrderAccessTest {
             execute(conn, "UPDATE schedule SET depart_time=DATEADD(MINUTE,-1,GETDATE()), "
                     + "arrive_time=DATEADD(MINUTE,59,GETDATE()) WHERE id=?", scheduleId);
         }
-        assertFalse("已发船后不能继续生成二维码",
+        assertTrue("发船后 10 分钟宽限期内仍可出示二维码",
+                qrDAO.isQrAvailable(qrDAO.findTicketAccess(ticketId)));
+
+        try (Connection conn = DBUtil.getConnection()) {
+            execute(conn, "UPDATE schedule SET depart_time=DATEADD(MINUTE,-11,GETDATE()), "
+                    + "arrive_time=DATEADD(MINUTE,49,GETDATE()) WHERE id=?", scheduleId);
+        }
+        assertFalse("超过发船后 10 分钟，二维码失效",
                 qrDAO.isQrAvailable(qrDAO.findTicketAccess(ticketId)));
     }
 

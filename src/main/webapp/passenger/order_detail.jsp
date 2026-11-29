@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.PrivacyUtil,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.PrivacyUtil,com.ferry.util.TicketQrPolicy,java.util.List,java.text.SimpleDateFormat" %>
 <%!
     private static String h(Object value) {
         return HtmlUtil.escape(value);
@@ -117,7 +117,12 @@
         <% } %>
         <% for (Ticket t : tickets) {
             String status = t.getDisplayStatus() == null ? "已出票" : t.getDisplayStatus();
-            boolean canCheckIn = "待检票".equals(status);
+            boolean canCheckIn = TicketQrPolicy.canShow(order.getStatus(), t.getStatus(),
+                    t.getScheduleStatus(), t.getDepartTime(), new java.util.Date());
+            String stateHint = ticketStatusHint(status);
+            if (!canCheckIn && "待检票".equals(status)) {
+                stateHint = "订单当前状态为“" + order.getStatus() + "”，检票二维码不可查看。";
+            }
             String qrSrc = ctx + "/ticket/qr?ticketId=" + t.getId();
         %>
         <article class="e-ticket">
@@ -155,7 +160,7 @@
             <div class="e-ticket-state-note">
                 <span>该票不可检票</span>
                 <b><%= h(status) %></b>
-                <small><%= h(ticketStatusHint(status)) %></small>
+                <small><%= h(stateHint) %></small>
             </div>
             <% } %>
             <div class="e-ticket-foot">

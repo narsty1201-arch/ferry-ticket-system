@@ -2,6 +2,7 @@ package com.ferry.dao;
 
 import com.ferry.util.DBUtil;
 import com.ferry.util.QrPayload;
+import com.ferry.util.TicketQrPolicy;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -38,17 +39,22 @@ public class TicketQrDAO {
         private final String orderNo;
         private final Integer orderUserId;
         private final Integer sellerId;
+        private final String orderStatus;
         private final String ticketStatus;
+        private final String scheduleStatus;
         private final String qrCode;
         private final Timestamp departTime;
 
         TicketAccess(int ticketId, String orderNo, Integer orderUserId, Integer sellerId,
-                String ticketStatus, String qrCode, Timestamp departTime) {
+                String orderStatus, String ticketStatus, String scheduleStatus,
+                String qrCode, Timestamp departTime) {
             this.ticketId = ticketId;
             this.orderNo = orderNo;
             this.orderUserId = orderUserId;
             this.sellerId = sellerId;
+            this.orderStatus = orderStatus;
             this.ticketStatus = ticketStatus;
+            this.scheduleStatus = scheduleStatus;
             this.qrCode = qrCode;
             this.departTime = departTime;
         }
@@ -57,7 +63,9 @@ public class TicketQrDAO {
         public String getOrderNo() { return orderNo; }
         public Integer getOrderUserId() { return orderUserId; }
         public Integer getSellerId() { return sellerId; }
+        public String getOrderStatus() { return orderStatus; }
         public String getTicketStatus() { return ticketStatus; }
+        public String getScheduleStatus() { return scheduleStatus; }
         public String getQrCode() { return qrCode; }
         public Timestamp getDepartTime() { return departTime; }
     }
@@ -65,7 +73,8 @@ public class TicketQrDAO {
     public TicketAccess findTicketAccess(int ticketId) {
         if (ticketId <= 0) return null;
         String sql = "SELECT t.id AS ticket_id, t.status AS ticket_status, t.qr_code, "
-                   + "o.order_no, o.passenger_id, o.seller_id, s.depart_time "
+                   + "o.order_no, o.passenger_id, o.seller_id, o.status AS order_status, "
+                   + "s.depart_time, s.status AS schedule_status "
                    + "FROM ticket t "
                    + "JOIN [order] o ON o.id=t.order_id "
                    + "JOIN schedule s ON s.id=t.schedule_id "
@@ -82,7 +91,9 @@ public class TicketQrDAO {
                         rs.getString("order_no"),
                         passengerId == null ? null : ((Number) passengerId).intValue(),
                         sellerId == null ? null : ((Number) sellerId).intValue(),
+                        rs.getString("order_status"),
                         rs.getString("ticket_status"),
+                        rs.getString("schedule_status"),
                         rs.getString("qr_code"),
                         rs.getTimestamp("depart_time"));
             }
@@ -105,13 +116,12 @@ public class TicketQrDAO {
         return false;
     }
 
-    /** 只有尚未发船且仍为“已支付”的船票才允许生成检票二维码。 */
+    /** 只有订单与船票均有效、班次未结束且未过检票关闭时间的船票才允许生成二维码。 */
     public boolean isQrAvailable(TicketAccess ticket) {
         return ticket != null
-                && "已支付".equals(ticket.getTicketStatus())
                 && ticket.getOrderNo() != null
-                && ticket.getDepartTime() != null
-                && ticket.getDepartTime().after(new Date());
+                && TicketQrPolicy.canShow(ticket.getOrderStatus(), ticket.getTicketStatus(),
+                        ticket.getScheduleStatus(), ticket.getDepartTime(), new Date());
     }
 
     /** 解析票码并定位船票；票码无效或不存在时返回 null。 */

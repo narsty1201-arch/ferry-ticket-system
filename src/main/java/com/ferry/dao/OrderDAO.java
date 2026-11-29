@@ -1516,8 +1516,10 @@ public class OrderDAO {
             ids.add(order.getId());
             orderMap.put(order.getId(), order);
         }
-        String sql = "SELECT t.*, se.seat_no FROM ticket t "
+        String sql = "SELECT t.*, se.seat_no, s.depart_time, s.status AS schedule_status "
+                   + "FROM ticket t "
                    + "LEFT JOIN seat se ON se.id=t.seat_id "
+                   + "JOIN schedule s ON s.id=t.schedule_id "
                    + "WHERE t.order_id IN (" + placeholders(ids.size()) + ") "
                    + "ORDER BY t.order_id, t.id";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {

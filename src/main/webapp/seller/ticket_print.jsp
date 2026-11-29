@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
-<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.PrivacyUtil,java.util.List,java.text.SimpleDateFormat" %>
+<%@ page import="com.ferry.entity.Order,com.ferry.entity.Ticket,com.ferry.util.HtmlUtil,com.ferry.util.PrivacyUtil,com.ferry.util.TicketQrPolicy,java.util.List,java.text.SimpleDateFormat" %>
 <%!
     private static String h(Object value) {
         return HtmlUtil.escape(value);
@@ -52,7 +52,8 @@
     </div>
     <% for (Ticket t : tickets) {
         String status = t.getDisplayStatus() == null ? "已出票" : t.getDisplayStatus();
-        boolean canCheckIn = "待检票".equals(status);
+        boolean canCheckIn = TicketQrPolicy.canShow(order.getStatus(), t.getStatus(),
+                t.getScheduleStatus(), t.getDepartTime(), new java.util.Date());
         String qrSrc = canCheckIn ? ctx + "/ticket/qr?ticketId=" + t.getId() : "";
     %>
     <article class="e-ticket">

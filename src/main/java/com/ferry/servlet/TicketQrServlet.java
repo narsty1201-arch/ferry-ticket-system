@@ -39,7 +39,8 @@ public class TicketQrServlet extends HttpServlet {
             return;
         }
         if (!dao.isQrAvailable(ticket)) {
-            resp.sendError(HttpServletResponse.SC_GONE, "该船票的检票二维码已失效");
+            resp.sendError(HttpServletResponse.SC_GONE,
+                    "该船票的检票二维码已失效：订单已退票、已完成，或已过检票关闭时间");
             return;
         }
 
