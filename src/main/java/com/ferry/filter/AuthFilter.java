@@ -1,5 +1,6 @@
 package com.ferry.filter;
 
+import com.ferry.dao.UserDAO;
 import com.ferry.entity.User;
 
 import javax.servlet.*;
@@ -18,6 +19,8 @@ import java.util.Set;
  */
 @WebFilter(filterName = "AuthFilter", urlPatterns = "/*")
 public class AuthFilter implements Filter {
+
+    private final UserDAO userDAO = new UserDAO();
 
     /** 无需登录即可访问的路径 */
     private static final Set<String> PUBLIC = new HashSet<>(Arrays.asList(
@@ -63,6 +66,20 @@ public class AuthFilter implements Filter {
             return;
         }
 
+        // 每次访问受保护页面都从数据库刷新账号状态与角色：
+        // 管理员禁用或降级账号后，旧会话不能继续沿用登录时的权限。
+        // 数据库暂时不可用时保留原会话，避免把故障扩大成全员掉线。
+        User latest = userDAO.findById(u.getId());
+        if (latest != null) {
+            if (!"normal".equals(latest.getStatus())) {
+                s.invalidate();
+                resp.sendRedirect(ctx + "/login.jsp?reason=disabled");
+                return;
+            }
+            refreshSession(s, latest);
+            u = latest;
+        }
+
         String role = u.getRole();
         if (path.startsWith("/admin/") && !"admin".equals(role)) {
             resp.sendRedirect(ctx + homeOf(role));
@@ -83,5 +100,14 @@ public class AuthFilter implements Filter {
         if ("admin".equals(role)) return "/admin/home";
         if ("seller".equals(role)) return "/seller/home";
         return "/passenger/home";
+    }
+
+    private void refreshSession(HttpSession session, User user) {
+        session.setAttribute("loginUser", user);
+        session.setAttribute("userId", user.getId());
+        session.setAttribute("userName", user.getRealName());
+        session.setAttribute("userCard", user.getIdCard());
+        session.setAttribute("userPhone", user.getPhone());
+        session.setAttribute("role", user.getRole());
     }
 }
